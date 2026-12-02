@@ -3,3 +3,117 @@
   Aqui são definidos os elementos visuais, formulários,
   campos, botões e organização das páginas.
 -->
+  
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>EnfermagemFlow • Escala e Cuidados</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header>
+    <h1>EnfermagemFlow</h1>
+    <p>Escala e cuidados do plantão</p>
+  </header>
+
+  <main>
+    <!-- Indicadores do plantão -->
+    <section aria-labelledby="titulo-indicadores" class="painel">
+      <h2 id="titulo-indicadores">Progresso do plantão</h2>
+      <div class="indicadores">
+        <p>Total de cuidados: <strong id="ind-total">0</strong></p>
+        <p>Concluídos: <strong id="ind-concluidas">0</strong></p>
+        <p>Em atraso: <strong id="ind-atrasadas">0</strong></p>
+        <p>Conclusão: <strong id="ind-percentual">0%</strong></p>
+      </div>
+      <label for="barra-progresso" class="visualmente-oculto">Percentual de conclusão do plantão</label>
+      <progress id="barra-progresso" max="100" value="0"></progress>
+    </section>
+
+    <!-- RF01: cadastro de tarefa -->
+    <section aria-labelledby="titulo-cadastro" class="painel">
+      <h2 id="titulo-cadastro">Novo cuidado</h2>
+      <form id="form-tarefa" novalidate>
+        <div class="campo">
+          <label for="leito">Leito / paciente *</label>
+          <input type="text" id="leito" required aria-describedby="erro-leito" placeholder="Ex.: 12-A" />
+          <span id="erro-leito" class="mensagem-erro" role="alert"></span>
+        </div>
+
+        <div class="campo">
+          <label for="ala-form">Ala hospitalar *</label>
+          <select id="ala-form" required aria-describedby="erro-ala">
+            <option value="">Selecione a ala</option>
+          </select>
+          <span id="erro-ala" class="mensagem-erro" role="alert"></span>
+        </div>
+
+        <div class="campo">
+          <label for="descricao">Procedimento *</label>
+          <textarea id="descricao" rows="3" required aria-describedby="erro-descricao"
+            placeholder="Ex.: Administrar 500 mg de dipirona IV"></textarea>
+          <span id="erro-descricao" class="mensagem-erro" role="alert"></span>
+        </div>
+
+        <div class="campo">
+          <label for="horario">Horário limite *</label>
+          <input type="time" id="horario" required aria-describedby="erro-horario" />
+          <span id="erro-horario" class="mensagem-erro" role="alert"></span>
+        </div>
+
+        <div class="campo">
+          <label for="prioridade">Prioridade</label>
+          <select id="prioridade">
+            <option value="baixa">Baixa</option>
+            <option value="media" selected>Média</option>
+            <option value="alta">Alta</option>
+          </select>
+        </div>
+
+        <div class="campo">
+          <label for="responsavel">Profissional / turno responsável</label>
+          <input type="text" id="responsavel" placeholder="Ex.: Enf. Marta • Turno da manhã" />
+        </div>
+
+        <button type="submit">Cadastrar cuidado</button>
+        <p class="nota">* Campos obrigatórios</p>
+      </form>
+    </section>
+
+    <!-- RF04: filtros e lista -->
+    <section aria-labelledby="titulo-lista" class="painel">
+      <h2 id="titulo-lista">Cuidados do plantão</h2>
+
+      <div class="filtros">
+        <div class="campo">
+          <label for="filtro-ala">Filtrar por ala</label>
+          <select id="filtro-ala">
+            <option value="">Todas as alas</option>
+          </select>
+        </div>
+        <div class="campo">
+          <label for="filtro-status">Filtrar por status</label>
+          <select id="filtro-status">
+            <option value="todas">Todos</option>
+            <option value="pendente">Pendentes</option>
+            <option value="concluida">Concluídos</option>
+          </select>
+        </div>
+      </div>
+
+      <p id="aviso" class="aviso" role="status" aria-live="polite"></p>
+
+      <p id="loading" class="oculto">⏳ Carregando cuidados...</p>
+      <div id="erro-geral" class="oculto">
+        <p id="erro-geral-msg" class="mensagem-erro"></p>
+        <button type="button" id="btn-tentar">Tentar novamente</button>
+      </div>
+      <ul id="lista-tarefas" class="oculto"></ul>
+    </section>
+  </main>
+
+  <script type="module" src="./dist/app.js"></script>
+</body>
+</html>
