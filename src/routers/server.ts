@@ -1,0 +1,29 @@
+import express, { Request, Response } from 'express';
+import cors from 'cors';
+import path from 'path';
+import dotenv from 'dotenv';
+
+dotenv.config();
+
+const app = express();
+const PORT = process.env.PORT || 3000;
+
+// Middlewares
+app.use(cors());
+app.use(express.json());
+
+// Serve os arquivos estáticos do Front-end (pasta public/)
+app.use(express.static(path.join(__dirname, '..', 'public')));
+
+// Rota de saúde para validar que a API está online
+app.get('/api/status', (_req: Request, res: Response) => {
+  res.json({
+    status: 'online',
+    sistema: 'Ponto Vital',
+    timestamp: new Date().toISOString()
+  });
+});
+
+app.listen(PORT, () => {
+  console.log(`Servidor Ponto Vital rodando em http://localhost:${PORT}`);
+});
