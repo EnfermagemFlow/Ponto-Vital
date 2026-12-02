@@ -1,0 +1,3 @@
+-- Este arquivo é responsável pela criação da estrutura
+-- do banco de dados, incluindo tabelas, colunas,
+-- chaves primárias, chaves estrangeiras e relacionamentos.

@@ -1,3 +1,10 @@
+/*
+  Arquivo principal do servidor.
+  Responsável por inicializar a aplicação, configurar
+  os middlewares e registrar as rotas da API.
+*/
+
+
 import express, { Request, Response } from 'express';
 import cors from 'cors';
 import path from 'path';

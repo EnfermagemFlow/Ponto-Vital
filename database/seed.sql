@@ -1,0 +1,3 @@
+-- Este arquivo é responsável por inserir dados iniciais
+-- no banco de dados, facilitando os testes e a
+-- inicialização do sistema.
