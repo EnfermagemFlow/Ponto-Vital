@@ -32,6 +32,8 @@ export class EscalaPlantao {
     if(!tarefa){
       return false;
     }
+    tarefa.concluir();
+    return true;
   }
 
   public calcularPercentualConclusao(): number{
