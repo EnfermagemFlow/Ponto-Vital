@@ -1,0 +1,13 @@
+# Dependências do Node.js
+node_modules/
+
+# Arquivos compilados
+dist/
+
+# Credenciais e variáveis de ambiente
+.env
+.env.*
+!.env.example
+
+# Arquivos de log
+*.log
