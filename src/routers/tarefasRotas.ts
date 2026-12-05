@@ -3,3 +3,11 @@
   às tarefas de enfermagem, conectando os endpoints
   aos Controllers responsáveis pelas operações.
 */
+import express from 'express'; // Importando o módulo Express para criar o roteador
+import { criarTarefa } from '../controllers/tarefasControlador'; // Importando a função criarTarefa do controlador de tarefas
+
+const router = express.Router(); // Instanciando o roteador do Express
+
+router.post('/tarefas', criarTarefa); // Definindo a rota POST /api/tarefas que chama a função criarTarefa do controlador
+
+export default router; // Exportando o roteador para ser utilizado em outros módulos da aplicação
