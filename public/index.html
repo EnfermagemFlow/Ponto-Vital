@@ -1,5 +1,510 @@
-<!--
-  Arquivo responsável pela estrutura HTML da aplicação.
-  Aqui são definidos os elementos visuais, formulários,
-  campos, botões e organização das páginas.
--->
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Ponto Vital — EnfermagemFlow</title>
+
+  <!-- Tipografia Inter de alta definição (com fallback nativo imediato caso offline) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400;14..32,500;14..32,600;14..32,700;14..32,800&display=swap" rel="stylesheet">
+
+  <!-- Favicons embutidos e de reserva -->
+  <link rel="icon" type="image/png" sizes="32x32" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAC9klEQVR4nOyXX0hTURzHf+d63TTQZppTSZkyN/r7ZGqaiIjSSyCK+pDgQ08S9FK9iPTUU/MtEETqYU+K+AcJgqwIk5ERYg+Fk9vsz5i4QmqJubHd0++etnW3eXfvncFe/L6c3/mx3/l+zjm/ey/jIMviIMs6Asg6AJ+ceFVVVcTn598TAa4QQmowtUcBvITSd5i7f9ntfptuwWWbrYUj5CYl5AIBOIWpY5RSD671BHZ37zZ5vTvy3xP5ZMVur44Q8gJDi5IBwjw1iuK1uo2N7/L8G4ulLJyXN4lhKyhLiIRC7S0ez5cUgNdWa6HI89LuakFFuCMfF4lcvSQIq9LcZbPVA8ctYGgGdX0wBAIX63y+PWkSvwI0v6XFnFETUiHm5DxfttsbGRDAM9xJAWjTmVBBwQ0cHdKEk+1qAHQIIUxouoj3/RJjreax4v5YyAColAKo1lJ7or0dGtbWwNTaKkFUYqoMdAr9ahIABKvVIK2mWslxYBkeBs5ohPIBXQeWrNwEgFpBCCLVllpVaU8PGCsqWGxqbo7HukWpkAAQ1eO0Rbj7yqGhf3M8MHN/P2QiPOyFFAB8HEZxCCkVlXZ3g6G8HEJbW7Da0SHtAsy9vUB4HvQIm/2XQRQfyHz/qmF9fcNltw+ddTofFtbXKy7wdWwMgl4v/HC52DUUtbXBzuIiAzk9MQHHGxsVawMrK/B+cPC6/CWW8C1ocrsfGczmT0oL/N7chG/z0yzenppio7mvj40nu7rSmkvKLSnxoMe0PHdg5+NJOPCibkMaSTuuW1oC3mSC1c5OOOd0siv6ODIC/pmZ1AJKR9H8TnL6wK8h+yEWQBrRcBi2p6dZM56fnIz3h39uTrO5IoBWCHYN2Iy5xcVsLvUHiKJm87QAWiCCPh/8xGaMxf7ZWV3mqgBaILzj4yDu78NnhyNx9xrMJam/fqPS0ph6zXUBaIbQYa4bQBVCp3lGAIoQGZhnDJACkaH5oQDiEBB9UjLUoQD+h47+GWUd4A8AAAD//7tLK5gAAAAGSURBVAMAQYImnTob9wUAAAAASUVORK5CYII=">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2064%2064%22%3E%3Cpath%20d%3D%22M32%2056%208%2032C1%2025%203%2012%2014%2010c7-1%2014%203%2018%209%204-6%2011-10%2018-9%2011%202%2013%2015%206%2022L32%2056Z%22%20fill%3D%22%23c62828%22/%3E%3Cpath%20d%3D%22M10%2032h12l5-10%208%2020%205-10h14%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%224%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22/%3E%3C/svg%3E">
+  <link rel="shortcut icon" href="favicon.ico">
+  <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
+
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+  <!-- ===== BARRA LATERAL (DESKTOP) ===== -->
+  <aside class="sidebar" aria-label="Navegação lateral e informações do plantão">
+    <div class="sidebar__topo">
+      <div class="sidebar__logo">
+        <!-- Logo fiel ao modelo: coração vermelho + monitor cardíaco animado -->
+        <svg class="logo-animada" viewBox="0 0 120 104" role="img" aria-label="Logo Ponto Vital: coração com monitor cardíaco">        
+          <path class="logo__coracao" d="M60 93C56 89 15 55 11 36 7 19 20 9 36 11c10 1 19 7 24 16 5-9 14-15 24-16 16-2 29 8 25 25-4 19-45 53-49 57Z"/>
+          <path class="logo__base" d="M6 52h22q5-7 10 0h6l4 7 7-34 7 50 6-23h7q7-11 14 0h25"/>
+          <path class="logo__rastro" pathLength="100" d="M6 52h22q5-7 10 0h6l4 7 7-34 7 50 6-23h7q7-11 14 0h25"/>
+          <path class="logo__traco" pathLength="100" d="M6 52h22q5-7 10 0h6l4 7 7-34 7 50 6-23h7q7-11 14 0h25"/>
+          <path class="logo__cabeca" pathLength="100" d="M6 52h22q5-7 10 0h6l4 7 7-34 7 50 6-23h7q7-11 14 0h25"/>
+        </svg>
+      </div>
+
+      <nav class="menu" aria-label="Menu principal">
+        <a href="#painel" data-tela="painel" class="menu__item ativo" aria-current="page">
+          <svg class="menu__icone" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2.5 2.5 9h2.2v7.5h4.1v-4.8h2.4v4.8h4.1V9h2.2L10 2.5Z" fill="currentColor"/></svg>
+          <span>Ponto Vital</span>
+        </a>
+        <a href="#visao-geral" data-tela="visao-geral" class="menu__item">
+          <svg class="menu__icone" viewBox="0 0 20 20" aria-hidden="true"><rect x="2.5" y="3.5" width="15" height="13" rx="2.2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M5 10.5h2.4l1.6-3.2 2.2 6.2 1.6-3H15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span>Visão Geral</span>
+        </a>
+        <a href="#pacientes" data-tela="pacientes" class="menu__item">
+          <svg class="menu__icone" viewBox="0 0 20 20" aria-hidden="true"><circle cx="7.5" cy="7" r="2.6" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M3 15.5c0-2.4 2-4.2 4.5-4.2s4.5 1.8 4.5 4.2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><circle cx="13.8" cy="7.6" r="2" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M13.2 11.6c2 .2 3.6 1.6 3.8 3.7" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+          <span>Pacientes</span>
+        </a>
+        <a href="#relatorios" data-tela="relatorios" class="menu__item">
+          <svg class="menu__icone" viewBox="0 0 20 20" aria-hidden="true"><path d="M4.5 16V9.5M9.8 16V4.5M15.1 16v-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+          <span>Relatórios</span>
+        </a>
+        <a href="#configuracoes" data-tela="configuracoes" class="menu__item">
+          <svg class="menu__icone" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="2.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M10 3v1.8M10 15.2V17M3 10h1.8M15.2 10H17M5.1 5.1l1.3 1.3M13.6 13.6l1.3 1.3M14.9 5.1l-1.3 1.3M6.4 13.6l-1.3 1.3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+          <span>Configurações</span>
+        </a>
+      </nav>
+    </div>
+
+    <footer class="sidebar__rodape">
+      <p>Cuidando de vidas,<br>transformando o amanhã.</p>
+      <section class="plantao" aria-label="Turno e profissional responsável">
+        <strong>Plantão Diurno (07:00 - 19:00)</strong>
+        <span>Enf. Ana Paula Ribeiro • COREN 412.890</span>
+      </section>
+    </footer>
+
+    <!-- Assinatura visual inferior da sidebar (onda dupla vermelha e azul do modelo) -->
+    <svg class="sidebar__onda" viewBox="0 0 220 24" preserveAspectRatio="none" aria-hidden="true">
+      <path d="M0 10C48 22 105 2 162 8c24 2.5 42 7 58 11v5H0Z" fill="#c6281e"/>
+      <path d="M0 17c56 6 114-7 175-2 18 1.5 33 3.5 45 6v3H0Z" fill="#1e78ca"/>
+    </svg>
+  </aside>
+
+  <div class="conteudo">
+
+    <!-- ===== CABEÇALHO SUPERIOR (DESKTOP) ===== -->
+    <header class="hero">
+      <!-- Camada isolada de recorte da fotografia hospitalar restaurada em alta definição (não recorta o popover do sininho) -->
+      <div class="hero__fundo" aria-hidden="true">
+        <img src="img/hospital-hero.webp" alt="" class="hero__hospital-img">
+      </div>
+
+      <div class="hero__titulo">
+        <span class="hero__barra" aria-hidden="true"></span>
+        <div>
+          <h1><span class="azul-claro">Ponto</span><span class="vermelho">Vital</span></h1>
+          <p>Acompanhamento e análise de indicadores</p>
+        </div>
+      </div>
+
+      <div class="hero__acoes">
+        <div class="usuario" role="region" aria-label="Notificações e perfil do profissional">
+          <div class="alertas-wrap">
+            <button type="button" id="btn-alertas" class="sino" aria-label="Alertas de atraso" aria-expanded="false" aria-controls="popover-alertas">
+              <svg class="sino__icone" viewBox="0 0 20 20" aria-hidden="true">
+                <path d="M10 2.5a4.5 4.5 0 0 0-4.5 4.5v2.6c0 .8-.3 1.6-.9 2.2l-.9.9h12.6l-.9-.9a3.1 3.1 0 0 1-.9-2.2V7A4.5 4.5 0 0 0 10 2.5Z" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round"/>
+                <path d="M8.2 15.2a2 2 0 0 0 3.6 0" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round"/>
+              </svg>
+              <span id="badge-alertas" class="badge">0</span>
+            </button>
+
+            <section id="popover-alertas" class="alertas-popover" aria-label="Cuidados em atraso" hidden>
+              <header class="alertas-popover__topo">
+                <strong>Cuidados em atraso</strong>
+                <button type="button" id="btn-fechar-alertas" class="btn-fechar" aria-label="Fechar lista de atrasos">✕</button>
+              </header>
+              <ul id="lista-alertas" class="alertas-popover__lista"></ul>
+              <p id="alertas-vazio" class="alertas-popover__vazio" hidden>Nenhum cuidado em atraso no período.</p>
+            </section>
+          </div>
+
+          <span class="avatar" aria-label="Usuário VB">VB</span>
+          <span class="usuario__seta" aria-hidden="true">⌄</span>
+        </div>
+      </div>
+    </header>
+
+    <!-- ===== CABEÇALHO SUPERIOR (MOBILE) ===== -->
+    <header class="topbar-mobile">
+      <div class="brand-mobile">
+        <svg class="logo-animada logo-animada--mobile" viewBox="0 0 120 104" role="img" aria-label="Logo Ponto Vital">
+          <path class="logo__coracao" d="M60 93C56 89 15 55 11 36 7 19 20 9 36 11c10 1 19 7 24 16 5-9 14-15 24-16 16-2 29 8 25 25-4 19-45 53-49 57Z"/>
+          <path class="logo__base" d="M6 52h22q5-7 10 0h6l4 7 7-34 7 50 6-23h7q7-11 14 0h25"/>
+          <path class="logo__rastro" pathLength="100" d="M6 52h22q5-7 10 0h6l4 7 7-34 7 50 6-23h7q7-11 14 0h25"/>
+          <path class="logo__traco" pathLength="100" d="M6 52h22q5-7 10 0h6l4 7 7-34 7 50 6-23h7q7-11 14 0h25"/>
+          <path class="logo__cabeca" pathLength="100" d="M6 52h22q5-7 10 0h6l4 7 7-34 7 50 6-23h7q7-11 14 0h25"/>
+        </svg>
+        <div>
+          <h1><span class="azul-claro">Ponto</span><span class="vermelho">Vital</span></h1>
+          <p>Acompanhamento e análise de indicadores</p>
+        </div>
+      </div>
+
+      <nav class="menu-mobile" aria-label="Menu principal (celular)">
+        <a href="#painel" data-tela="painel" class="menu-mobile__item ativo">Ponto Vital</a>
+        <a href="#visao-geral" data-tela="visao-geral" class="menu-mobile__item">Visão Geral</a>
+        <a href="#pacientes" data-tela="pacientes" class="menu-mobile__item">Pacientes</a>
+        <a href="#relatorios" data-tela="relatorios" class="menu-mobile__item">Relatórios</a>
+        <a href="#configuracoes" data-tela="configuracoes" class="menu-mobile__item">Configurações</a>
+      </nav>
+
+      <section class="plantao plantao--mobile" aria-label="Turno responsável">
+        <strong>Plantão Diurno (07:00 - 19:00)</strong>
+        <span>Enf. Ana Paula Ribeiro • COREN 412.890</span>
+      </section>
+    </header>
+
+    <!-- ===== CONTEÚDO PRINCIPAL ===== -->
+    <main class="principal">
+
+      <p id="aviso-demo" class="aviso aviso--demo" role="status" aria-live="polite" hidden>
+        Modo demonstração: a API não respondeu, então a tela está usando dados de exemplo.
+      </p>
+      <p id="mensagem-global" class="aviso aviso--erro" role="alert" aria-live="assertive" hidden></p>
+
+      <!-- ===== TELA 1: PAINEL (PONTO VITAL) ===== -->
+      <section id="tela-painel" class="tela" aria-label="Painel assistencial Ponto Vital">
+
+        <!-- Filtros superiores -->
+        <section class="controles" aria-label="Filtros gerais">
+          <div class="unidade">
+            <svg class="unidade__icone-svg" viewBox="0 0 24 20" aria-hidden="true">
+              <path d="M1.5 10h4.8l2.2-5.5 3.6 11 2.8-7.5 1.8 2h5.8" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+            <div class="unidade__campo">
+              <label for="filtro-ala">Unidade / Área</label>
+              <span id="unidade-valor" class="unidade__valor" aria-hidden="true">Todos os Setores</span>
+              <select id="filtro-ala" name="filtro-ala">
+                <option value="">Todos os Setores</option>
+              </select>
+            </div>
+            <span class="unidade__seta" aria-hidden="true">⌄</span>
+          </div>
+
+          <div class="periodo" role="group" aria-label="Período">
+            <button type="button" class="periodo__btn periodo__btn--ativo" data-periodo="hoje" aria-pressed="true">
+              <svg class="btn-icone" viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="3" width="12" height="11" rx="2" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M5 1.8v2.4M11 1.8v2.4M2 6.5h12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+              <span>Hoje</span>
+            </button>
+            <button type="button" class="periodo__btn" data-periodo="7" aria-pressed="false">7 dias</button>
+            <button type="button" class="periodo__btn" data-periodo="30" aria-pressed="false">30 dias</button>
+            <button type="button" class="periodo__btn" data-periodo="custom" aria-pressed="false">
+              <svg class="btn-icone" viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="3" width="12" height="11" rx="2" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M5 1.8v2.4M11 1.8v2.4M2 6.5h12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+              <span>Personalizado</span>
+            </button>
+          </div>
+
+          <!-- Coração animado posicionado ao lado do banner "Última atualização" (fora da foto do hospital) -->
+          <div class="atualizacao-grupo">
+            <svg class="logo-animada logo-animada--atualizacao" viewBox="0 0 120 104" role="img" aria-label="Monitor cardíaco ativo">
+              <path class="logo__coracao" d="M60 93C56 89 15 55 11 36 7 19 20 9 36 11c10 1 19 7 24 16 5-9 14-15 24-16 16-2 29 8 25 25-4 19-45 53-49 57Z"/>
+              <path class="logo__base" d="M6 52h22q5-7 10 0h6l4 7 7-34 7 50 6-23h7q7-11 14 0h25"/>
+              <path class="logo__rastro" pathLength="100" d="M6 52h22q5-7 10 0h6l4 7 7-34 7 50 6-23h7q7-11 14 0h25"/>
+              <path class="logo__traco" pathLength="100" d="M6 52h22q5-7 10 0h6l4 7 7-34 7 50 6-23h7q7-11 14 0h25"/>
+              <path class="logo__cabeca" pathLength="100" d="M6 52h22q5-7 10 0h6l4 7 7-34 7 50 6-23h7q7-11 14 0h25"/>
+            </svg>
+
+            <aside class="atualizacao" aria-live="polite">
+              <div class="atualizacao__dados">
+                <small><span class="ponto-online" aria-hidden="true"></span> Última atualização:</small>
+                <strong id="data-atualizacao">--</strong>
+              </div>
+              <span class="atualizacao__sync" aria-hidden="true">↻</span>
+            </aside>
+          </div>
+        </section>
+
+        <!-- Seletor de intervalo personalizado -->
+        <section id="periodo-personalizado" class="periodo-custom" aria-label="Filtro por período personalizado" hidden>
+          <div class="campo campo--data">
+            <label for="periodo-de">De</label>
+            <input type="date" id="periodo-de">
+          </div>
+          <div class="campo campo--data">
+            <label for="periodo-ate">Até</label>
+            <input type="date" id="periodo-ate">
+          </div>
+          <p id="periodo-msg" class="erro-form" role="alert"></p>
+        </section>
+
+        <!-- Indicadores do plantão (KPIs idênticos ao modelo) -->
+        <section class="kpis" aria-label="Indicadores do plantão">
+          <article class="kpi">
+            <div class="donut" id="anel-progresso" role="img" aria-label="Percentual de conclusão do plantão">0%</div>
+            <div class="kpi__textos">
+              <h2>Taxa de Conclusão</h2>
+              <small id="texto-rotinas">🛏️ 0 de 0 rotinas executadas</small>
+            </div>
+          </article>
+
+          <article class="kpi kpi--critico">
+            <span class="kpi__icone" aria-hidden="true">
+              <svg viewBox="0 0 36 36" class="kpi__svg">
+                <path d="M16.1 5.2a2.2 2.2 0 0 1 3.8 0l12.4 21.8a2.2 2.2 0 0 1-1.9 3.3H5.6a2.2 2.2 0 0 1-1.9-3.3L16.1 5.2Z" fill="#c81e1e"/>
+                <path d="M18 13v7.5" stroke="#ffffff" stroke-width="2.6" stroke-linecap="round"/>
+                <circle cx="18" cy="25.2" r="1.5" fill="#ffffff"/>
+              </svg>
+            </span>
+            <div class="kpi__textos">
+              <span class="kpi__numero vermelho" id="qtd-criticos">0</span>
+              <h2>Pacientes Críticos</h2>
+              <small class="sub-barra sub-barra--vermelha">Requerem atenção imediata</small>
+            </div>
+          </article>
+
+          <article class="kpi kpi--estavel">
+            <span class="kpi__icone" aria-hidden="true">
+              <svg viewBox="0 0 36 36" class="kpi__svg">
+                <path d="M18 31C16.5 29.7 5 20.2 3.8 14.3 2.5 8.8 6.8 5.5 11.8 6.2c3.1.4 5.7 2.3 6.2 4.8.5-2.5 3.1-4.4 6.2-4.8 5-.7 9.3 2.6 8 8.1C31 20.2 19.5 29.7 18 31Z" fill="#1d82c8"/>
+                <path d="M7.5 16.5h5.2l2-4.2 2.8 8.4 2.2-5.6 1.4 1.4h7.4" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+            </span>
+            <div class="kpi__textos">
+              <span class="kpi__numero" id="qtd-estaveis">0</span>
+              <h2>Monitoramento Ativo</h2>
+              <small class="sub-barra sub-barra--azul">Com sinais vitais estáveis</small>
+            </div>
+          </article>
+
+          <article class="kpi kpi--ok">
+            <span class="kpi__icone" aria-hidden="true">
+              <svg viewBox="0 0 36 36" class="kpi__svg">
+                <path d="M8.5 18.8 14.8 25 27.5 11.5" fill="none" stroke="#0e7c5b" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+            </span>
+            <div class="kpi__textos">
+              <span class="kpi__numero" id="qtd-concluidos">0</span>
+              <h2>Concluídos</h2>
+              <small class="sub-barra sub-barra--verde">Check-ups finalizados</small>
+            </div>
+          </article>
+        </section>
+
+        <!-- Barra de ferramentas e subfiltros por status -->
+        <section class="toolbar" aria-label="Filtrar leitos e cadastrar rotina">
+          <div class="pills" role="group" aria-label="Filtrar por status">
+            <button type="button" class="pill pill--ativa" data-filtro="todos" aria-pressed="true">
+              <svg class="btn-icone" viewBox="0 0 16 16" aria-hidden="true"><rect x="2.5" y="2" width="11" height="12" rx="1.6" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M8 4.8v3.6M6.2 6.6h3.6M5.5 11h5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+              <span>Todos<span class="so-web"> os Leitos</span></span>
+            </button>
+            <button type="button" class="pill" data-filtro="atrasada" aria-pressed="false">Em Atraso<span class="so-web"> / Crítico</span></button>
+            <button type="button" class="pill" data-filtro="no-prazo" aria-pressed="false">No Prazo<span class="so-web"> / Estável</span></button>
+            <button type="button" class="pill" data-filtro="concluida" aria-pressed="false">Concluídos</button>
+          </div>
+          <button type="button" id="btn-novo" class="btn-novo">+ Novo Registro de Leito</button>
+        </section>
+
+        <!-- Listagem de cards de cuidados por leito -->
+        <section class="secao-leitos" aria-label="Cuidados por leito">
+          <div id="lista-leitos" class="cards" aria-live="polite"></div>
+
+          <section id="sem-resultados" class="vazio" role="status" hidden>
+            <p class="vazio__titulo">Nenhum leito ou rotina encontrado para o filtro selecionado.</p>
+            <p id="vazio-detalhe" class="vazio__detalhe"></p>
+          </section>
+        </section>
+
+      </section>
+
+      <!-- ===== TELA 2: VISÃO GERAL ===== -->
+      <section id="tela-visao-geral" class="tela" aria-labelledby="titulo-visao" hidden>
+        <header class="tela__cabecalho">
+          <h2 id="titulo-visao" class="tela__titulo">Visão Geral</h2>
+          <p class="tela__sub">Situação consolidada do plantão em cada unidade / área hospitalar.</p>
+        </header>
+        <div id="lista-visao" class="grade-visao"></div>
+        <p id="visao-vazia" class="vazio__detalhe" hidden>Nenhuma unidade cadastrada.</p>
+      </section>
+
+      <!-- ===== TELA 3: PACIENTES ===== -->
+      <section id="tela-pacientes" class="tela" aria-labelledby="titulo-pacientes" hidden>
+        <header class="tela__cabecalho">
+          <h2 id="titulo-pacientes" class="tela__titulo">Pacientes</h2>
+          <p class="tela__sub">Listagem nominal de pacientes e rotinas assistenciais por leito.</p>
+        </header>
+
+        <section class="campo campo--busca" aria-label="Pesquisar paciente ou leito">
+          <label for="busca-paciente">Buscar por leito ou paciente</label>
+          <input type="search" id="busca-paciente" placeholder="Ex.: 101 ou Carlos">
+        </section>
+
+        <div class="tabela-area">
+          <table class="tabela">
+            <caption class="so-leitor">Lista de pacientes e cuidados</caption>
+            <thead>
+              <tr>
+                <th scope="col">Leito</th>
+                <th scope="col">Paciente</th>
+                <th scope="col">Unidade / Área</th>
+                <th scope="col">Categoria</th>
+                <th scope="col">Horário limite</th>
+                <th scope="col">Status</th>
+              </tr>
+            </thead>
+            <tbody id="tabela-pacientes"></tbody>
+          </table>
+        </div>
+        <p id="pacientes-vazio" class="vazio__detalhe" hidden>Nenhum paciente encontrado.</p>
+      </section>
+
+      <!-- ===== TELA 4: RELATÓRIOS ===== -->
+      <section id="tela-relatorios" class="tela" aria-labelledby="titulo-relatorios" hidden>
+        <header class="tela__cabecalho">
+          <h2 id="titulo-relatorios" class="tela__titulo">Relatórios</h2>
+          <p class="tela__sub">Resumo executivo e rastreabilidade do plantão atual.</p>
+        </header>
+
+        <section class="relatorio-resumo" id="relatorio-resumo" aria-label="Métricas gerais do plantão"></section>
+
+        <section class="bloco" aria-labelledby="rel-cat">
+          <h3 id="rel-cat">Conclusão por categoria assistencial</h3>
+          <div id="relatorio-categorias" class="relatorio-categorias"></div>
+        </section>
+
+        <section class="bloco" aria-labelledby="rel-atraso">
+          <h3 id="rel-atraso">Cuidados em atraso</h3>
+          <div class="tabela-area">
+            <table class="tabela">
+              <caption class="so-leitor">Cuidados assistenciais com horário expirado</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Leito</th>
+                  <th scope="col">Paciente</th>
+                  <th scope="col">Cuidado</th>
+                  <th scope="col">Atraso</th>
+                  <th scope="col">Responsável</th>
+                </tr>
+              </thead>
+              <tbody id="tabela-atrasos"></tbody>
+            </table>
+          </div>
+          <p id="atrasos-vazio" class="vazio__detalhe" hidden>Nenhum cuidado em atraso.</p>
+        </section>
+
+        <footer class="relatorio-acoes">
+          <button type="button" id="btn-imprimir" class="btn-novo">Imprimir relatório</button>
+        </footer>
+      </section>
+
+      <!-- ===== TELA 5: CONFIGURAÇÕES ===== -->
+      <section id="tela-configuracoes" class="tela" aria-labelledby="titulo-configuracoes" hidden>
+        <header class="tela__cabecalho">
+          <h2 id="titulo-configuracoes" class="tela__titulo">Configurações</h2>
+          <p class="tela__sub">Preferências operacionais do painel neste navegador.</p>
+        </header>
+
+        <form id="form-config" class="bloco form-config" novalidate>
+          <div class="campo campo--check">
+            <input type="checkbox" id="config-auto" checked>
+            <label for="config-auto">Atualização automática do painel</label>
+          </div>
+
+          <div class="campo">
+            <label for="config-intervalo">Intervalo de atualização</label>
+            <select id="config-intervalo">
+              <option value="15">15 segundos</option>
+              <option value="30" selected>30 segundos</option>
+              <option value="60">60 segundos</option>
+            </select>
+          </div>
+
+          <div class="campo">
+            <label for="config-api">Endereço da API</label>
+            <input type="text" id="config-api" readonly>
+          </div>
+
+          <div class="campo">
+            <label for="config-plantao">Plantão responsável</label>
+            <input type="text" id="config-plantao" readonly value="Plantão Diurno (07:00 - 19:00) • Enf. Ana Paula Ribeiro • COREN 412.890">
+          </div>
+
+          <p id="config-msg" class="config-msg" role="status" aria-live="polite"></p>
+        </form>
+      </section>
+
+    </main>
+
+    <!-- ===== RODAPÉ INSTITUCIONAL ===== -->
+    <footer class="rodape">
+      <div class="rodape__marca">
+        <strong>PontoVital • EnfermagemFlow</strong>
+        <p>© 2026 Ponto Vital. Todos os direitos reservados.</p>
+      </div>
+      <span class="rodape__lema">CIÊNCIA &nbsp;•&nbsp; CUIDADO &nbsp;•&nbsp; INOVAÇÃO</span>
+    </footer>
+
+  </div>
+
+  <!-- ===== MODAL <dialog>: NOVO REGISTRO DE LEITO (RF01) ===== -->
+  <dialog id="dialogo-novo" aria-labelledby="titulo-form">
+    <form id="form-tarefa" novalidate>
+      <header class="modal__cabecalho">
+        <img src="img/logo.svg" alt="" class="modal__logo">
+        <h2 id="titulo-form">Novo Registro de Leito</h2>
+        <button type="button" id="btn-fechar-modal" class="modal__fechar" aria-label="Fechar">✕</button>
+      </header>
+
+      <div class="campo-linha">
+        <div class="campo campo--pequeno">
+          <label for="input-leito">Leito</label>
+          <input type="text" id="input-leito" name="leito" required placeholder="Ex.: 101">
+        </div>
+        <div class="campo">
+          <label for="input-paciente">Paciente</label>
+          <input type="text" id="input-paciente" name="paciente" placeholder="Nome do paciente">
+        </div>
+      </div>
+
+      <div class="campo">
+        <label for="input-ala">Unidade / Área</label>
+        <select id="input-ala" name="ala_id" required>
+          <option value="">Selecione o setor</option>
+        </select>
+      </div>
+
+      <div class="campo-linha">
+        <div class="campo">
+          <label for="input-categoria">Categoria Assistencial</label>
+          <select id="input-categoria" name="tipo">
+            <option value="medicacao">Medicação</option>
+            <option value="sinais">Sinais Vitais</option>
+            <option value="curativo">Curativo</option>
+          </select>
+        </div>
+        <div class="campo">
+          <label for="input-prioridade">Prioridade</label>
+          <select id="input-prioridade" name="prioridade">
+            <option value="normal">Normal</option>
+            <option value="alta">Alta</option>
+            <option value="critica">Crítica</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="campo-linha">
+        <div class="campo">
+          <label for="input-data">Data do cuidado</label>
+          <input type="date" id="input-data" name="data">
+        </div>
+        <div class="campo">
+          <label for="input-horario">Horário Previsto</label>
+          <input type="time" id="input-horario" name="horario_limite" required>
+        </div>
+      </div>
+
+      <div class="campo">
+        <label for="input-descricao">Diagnóstico / Conduta</label>
+        <input type="text" id="input-descricao" name="descricao" required placeholder="Ex.: Administrar Vancomicina 1g EV">
+      </div>
+
+      <div class="campo">
+        <label for="input-responsavel">Profissional ou turno responsável</label>
+        <input type="text" id="input-responsavel" name="responsavel" required value="Enf. Ana Paula Ribeiro • COREN 412.890">
+      </div>
+
+      <p id="erro-form" class="erro-form" role="alert"></p>
+
+      <footer class="modal__acoes">
+        <button type="button" id="btn-cancelar" class="btn-cancelar">Cancelar</button>
+        <button type="submit" class="btn-salvar">Salvar Registro</button>
+      </footer>
+    </form>
+  </dialog>
+
+  <script src="js/escala.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
