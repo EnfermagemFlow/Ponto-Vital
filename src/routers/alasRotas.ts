@@ -4,7 +4,6 @@
   Descrição: Responsável por definir as rotas da API relacionadas.
 
   Atualizado em: 03/12/2026 ás 19:14
-
 */
 
 import express from 'express';//Importando o módulo Express para criar o roteador
