@@ -29,13 +29,14 @@ export const criarTarefa = async (
     const horarioValido = typeof horario_limite === 'string';
     const prioridadeValida = typeof prioridade === 'string';
     const responsavelValido = typeof responsavel === 'string';
-    const alaValida = typeof ala_id === 'number' || ala_id === 'string';
+    const alaValida = typeof ala_id === 'number' || typeof ala_id === 'string';
 
     if(!leitoValido || !String(leito).trim()) camposFaltando.push('leito');
     if(!descricaoValida || !descricao.trim()) camposFaltando.push('descricao');
     if(!horarioValido || !horario_limite.trim()) camposFaltando.push('horario_limite');
     if(!alaValida || String(ala_id).trim() === '') camposFaltando.push('ala_id');
     if(!prioridadeValida || !prioridade.trim()) camposFaltando.push('prioridade');
+    if(!responsavelValido || !responsavel.trim()) camposFaltando.push('responsavel')
 
     if (camposFaltando.length > 0) {
       return res.status(400).json({
@@ -97,7 +98,7 @@ export const criarTarefa = async (
     `;
 
     const values = [
-      leito.trim(),
+      String(leito).trim(),
       descricao.trim(),
       horario_limite.trim(),
       alaIdNum,
