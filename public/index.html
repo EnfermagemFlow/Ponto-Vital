@@ -20,12 +20,183 @@
 </head>
 <body>
 
+  <!-- ===== TELA DE LOGIN INICIAL (MODERNA SPLIT-SCREEN & BUSCA INTELIGENTE DE RESPONSÁVEIS) ===== -->
+  <section id="tela-login" class="login-tela" aria-labelledby="login-titulo">
+    <div class="login-shell">
+
+      <!-- Painel Esquerdo: Identidade Institucional & Monitor Cardíaco Pulsante -->
+      <aside class="login-vitrine" aria-label="Identidade visual Ponto Vital">
+        <div class="login-vitrine__badge">
+          <span class="ponto-online" aria-hidden="true"></span>
+          <span>Monitoramento Assistencial em Tempo Real</span>
+        </div>
+
+        <div class="login-vitrine__centro">
+          <div class="login-coracao-palco">
+            <svg class="logo-animada logo-animada--login" viewBox="0 0 120 104" role="img" aria-label="Coração pulsando com linha de monitoramento cardíaco">
+          <path class="logo__coracao" d="M60 93C56 89 15 55 11 36 7 19 20 9 36 11c10 1 19 7 24 16 5-9 14-15 24-16 16-2 29 8 25 25-4 19-45 53-49 57Z"/>
+              <path class="logo__base" d="M6 52h22q5-7 10 0h6l4 7 7-34 7 50 6-23h7q7-11 14 0h25"/>
+              <path class="logo__rastro" pathLength="100" d="M6 52h22q5-7 10 0h6l4 7 7-34 7 50 6-23h7q7-11 14 0h25"/>
+              <path class="logo__traco" pathLength="100" d="M6 52h22q5-7 10 0h6l4 7 7-34 7 50 6-23h7q7-11 14 0h25"/>
+              <path class="logo__cabeca" pathLength="100" d="M6 52h22q5-7 10 0h6l4 7 7-34 7 50 6-23h7q7-11 14 0h25"/>
+            </svg>
+          </div>
+
+          <h1 id="login-titulo" class="login-vitrine__marca">
+            <span class="login-marca-ponto">Ponto</span><span class="login-marca-vital">Vital</span>
+          </h1>
+          <p class="login-vitrine__frase">
+            Gestão inteligente de escalas, rotinas por leito e indicadores críticos de enfermagem.
+          </p>
+        </div>
+
+        <ul class="login-vitrine__pilares" aria-label="Recursos de segurança assistencial">
+          <li>
+            <strong>Rastreabilidade por COREN</strong>
+            <span>Identificação automática do responsável em cada procedimento</span>
+          </li>
+          <li>
+            <strong>Alertas de Prazo em Tempo Real</strong>
+            <span>Sinalização imediata de medicações, curativos e sinais vitais</span>
+          </li>
+        </ul>
+
+        <footer class="login-vitrine__rodape">
+          <span>CIÊNCIA &nbsp;•&nbsp; CUIDADO &nbsp;•&nbsp; INOVAÇÃO</span>
+        </footer>
+      </aside>
+
+      <!-- Painel Direito: Formulário de Autenticação & Cadastro de Responsáveis -->
+      <div class="login-painel">
+        <header class="login-painel__cabecalho">
+          <span class="login-painel__etiqueta">ACESSO RESTRITO À EQUIPE</span>
+          <h2>Autenticação do Plantão</h2>
+          <p>Digite seu nome, usuário ou COREN — ou selecione seu perfil abaixo.</p>
+        </header>
+
+        <!-- Alternância entre Login e Novo Cadastro -->
+        <div class="login-abas" role="tablist" aria-label="Modo de acesso">
+          <button type="button" id="aba-entrar" class="login-aba login-aba--ativa" role="tab" aria-selected="true" aria-controls="painel-entrar">
+            Entrar no Plantão
+          </button>
+          <button type="button" id="aba-cadastrar" class="login-aba" role="tab" aria-selected="false" aria-controls="painel-cadastrar">
+            + Cadastrar Responsável
+          </button>
+        </div>
+
+        <!-- Formulário 1: Entrar no Sistema -->
+        <form id="painel-entrar" class="login-form" novalidate>
+          <div class="campo">
+            <label for="login-usuario">Responsável, Usuário ou COREN</label>
+            <div class="login-input-icone">
+              <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="6.8" r="3.1" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M4.2 16.5c0-2.9 2.6-4.9 5.8-4.9s5.8 2 5.8 4.9" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+              <input
+                type="text"
+                id="login-usuario"
+                name="usuario"
+                list="sugestoes-responsaveis"
+                required
+                autocomplete="username"
+                placeholder="Ex.: Victor Barros, Ana Paula, vb ou 398.412"
+              >
+              <button type="button" id="btn-limpar-usuario" class="btn-limpar-campo" aria-label="Limpar campo de responsável" hidden>✕</button>
+            </div>
+            <datalist id="sugestoes-responsaveis"></datalist>
+            <small id="login-identificado" class="login-identificado" aria-live="polite"></small>
+          </div>
+
+          <div class="campo">
+            <label for="login-senha">Senha de Segurança</label>
+            <div class="login-input-icone login-senha-wrap">
+              <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="4.2" y="8.8" width="11.6" height="8" rx="2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M6.8 8.8V6.4a3.2 3.2 0 0 1 6.4 0v2.4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+              <input type="password" id="login-senha" name="senha" required autocomplete="current-password" placeholder="Digite sua senha (padrão: 1234)">
+              <button type="button" id="btn-ver-senha" class="btn-ver-senha" aria-label="Mostrar ou ocultar senha" aria-pressed="false">Mostrar</button>
+            </div>
+          </div>
+
+          <div class="campo">
+            <label for="login-turno">Turno de Atuação</label>
+            <select id="login-turno" name="turno">
+              <option value="Plantão Diurno (07:00 - 19:00)">Plantão Diurno (07:00 - 19:00)</option>
+              <option value="Plantão Noturno (19:00 - 07:00)">Plantão Noturno (19:00 - 07:00)</option>
+            </select>
+          </div>
+
+          <p id="login-erro" class="erro-form" role="alert"></p>
+          <button type="button" id="btn-redefinir-senha" class="btn-redefinir-senha" hidden>Redefinir senha deste responsável para 1234</button>
+
+          <button type="submit" class="btn-login-entrar">
+            <span>Acessar Painel Assistencial</span>
+            <span aria-hidden="true">→</span>
+          </button>
+
+          <div class="login-rapido">
+            <div class="login-rapido__topo">
+              <span>Acesso rápido — Responsáveis habilitados</span>
+              <div class="login-rapido__meta">
+                <small>Senha padrão: <strong>1234</strong></small>
+                <button type="button" id="btn-restaurar-responsaveis" class="btn-restaurar-resp" title="Restaurar lista original de responsáveis" hidden>Restaurar padrões</button>
+              </div>
+            </div>
+            <div id="lista-chips-login" class="login-chips" role="group" aria-label="Selecionar ou remover responsável habilitado"></div>
+          </div>
+        </form>
+
+        <!-- Formulário 2: Cadastrar Novo Responsável -->
+        <form id="painel-cadastrar" class="login-form" novalidate hidden>
+          <div class="campo">
+            <label for="cad-nome">Nome Completo do Responsável</label>
+            <input type="text" id="cad-nome" required placeholder="Ex.: Enf. Lucas Martins">
+          </div>
+
+          <div class="campo-linha">
+            <div class="campo">
+              <label for="cad-coren">Registro COREN</label>
+              <input type="text" id="cad-coren" required placeholder="Ex.: COREN 518.230">
+            </div>
+            <div class="campo campo--pequeno">
+              <label for="cad-sigla">Iniciais</label>
+              <input type="text" id="cad-sigla" maxlength="3" placeholder="Auto">
+            </div>
+          </div>
+
+          <div class="campo-linha">
+            <div class="campo">
+              <label for="cad-usuario">Usuário (opcional)</label>
+              <input type="text" id="cad-usuario" autocomplete="off" placeholder="Ex.: lucas">
+            </div>
+            <div class="campo">
+              <label for="cad-senha">Criar Senha</label>
+              <input type="password" id="cad-senha" required autocomplete="new-password" placeholder="Mín. 4 dígitos">
+            </div>
+          </div>
+
+          <div class="campo">
+            <label for="cad-turno">Turno Padrão</label>
+            <select id="cad-turno">
+              <option value="Plantão Diurno (07:00 - 19:00)">Plantão Diurno (07:00 - 19:00)</option>
+              <option value="Plantão Noturno (19:00 - 07:00)">Plantão Noturno (19:00 - 07:00)</option>
+            </select>
+          </div>
+
+          <p id="cad-erro" class="erro-form" role="alert"></p>
+
+          <button type="submit" class="btn-login-entrar">
+            <span>Cadastrar e Iniciar Plantão</span>
+            <span aria-hidden="true">→</span>
+          </button>
+        </form>
+      </div>
+
+    </div>
+  </section>
+
   <!-- ===== BARRA LATERAL (DESKTOP) ===== -->
   <aside class="sidebar" aria-label="Navegação lateral e informações do plantão">
     <div class="sidebar__topo">
       <div class="sidebar__logo">
-        <!-- Logo fiel ao modelo: coração vermelho + monitor cardíaco animado -->
-        <svg class="logo-animada" viewBox="0 0 120 104" role="img" aria-label="Logo Ponto Vital: coração com monitor cardíaco">        
+        <!-- Logo Ponto Vital: coração vermelho + monitor cardíaco animado -->
+        <svg class="logo-animada" viewBox="0 0 120 104" role="img" aria-label="Logo Ponto Vital: coração com monitor cardíaco">
           <path class="logo__coracao" d="M60 93C56 89 15 55 11 36 7 19 20 9 36 11c10 1 19 7 24 16 5-9 14-15 24-16 16-2 29 8 25 25-4 19-45 53-49 57Z"/>
           <path class="logo__base" d="M6 52h22q5-7 10 0h6l4 7 7-34 7 50 6-23h7q7-11 14 0h25"/>
           <path class="logo__rastro" pathLength="100" d="M6 52h22q5-7 10 0h6l4 7 7-34 7 50 6-23h7q7-11 14 0h25"/>
@@ -61,8 +232,8 @@
     <footer class="sidebar__rodape">
       <p>Cuidando de vidas,<br>transformando o amanhã.</p>
       <section class="plantao" aria-label="Turno e profissional responsável">
-        <strong>Plantão Diurno (07:00 - 19:00)</strong>
-        <span>Enf. Ana Paula Ribeiro • COREN 412.890</span>
+        <strong id="plantao-turno-web">Plantão Diurno (07:00 - 19:00)</strong>
+        <span id="plantao-resp-web">Enf. Victor Barros • COREN 398.412</span>
       </section>
     </footer>
 
@@ -111,8 +282,43 @@
             </section>
           </div>
 
-          <span class="avatar" aria-label="Usuário VB">VB</span>
-          <span class="usuario__seta" aria-hidden="true">⌄</span>
+          <div class="perfil-wrap">
+            <button type="button" id="btn-perfil" class="perfil-btn" aria-label="Menu do responsável logado" aria-expanded="false" aria-controls="popover-perfil">
+              <span id="avatar-sigla" class="avatar">VB</span>
+              <span class="usuario__seta" aria-hidden="true">⌄</span>
+            </button>
+
+            <section id="popover-perfil" class="perfil-popover" aria-label="Perfil e sessão do responsável" hidden>
+              <header class="perfil-popover__cabecalho">
+                <span id="perfil-avatar" class="perfil-popover__avatar" aria-hidden="true">VB</span>
+                <div class="perfil-popover__info">
+                  <strong id="perfil-nome">Enf. Victor Barros</strong>
+                  <span id="perfil-coren">COREN 398.412</span>
+                  <small class="perfil-popover__status"><span class="ponto-online" aria-hidden="true"></span> Sessão autenticada</small>
+                </div>
+              </header>
+
+              <div class="perfil-popover__turno">
+                <label for="perfil-select-turno">Turno ativo</label>
+                <select id="perfil-select-turno">
+                  <option value="Plantão Diurno (07:00 - 19:00)">Plantão Diurno (07:00 - 19:00)</option>
+                  <option value="Plantão Noturno (19:00 - 07:00)">Plantão Noturno (19:00 - 07:00)</option>
+                </select>
+              </div>
+
+              <div class="perfil-popover__acoes">
+                <button type="button" id="btn-perfil-config" class="perfil-acao">
+                  <span>⚙️ Configurações do Painel</span>
+                </button>
+                <button type="button" id="btn-perfil-trocar" class="perfil-acao">
+                  <span>👥 Trocar ou Cadastrar Responsável</span>
+                </button>
+                <button type="button" id="btn-perfil-sair" class="perfil-acao perfil-acao--sair">
+                  <span>🚪 Encerrar Sessão (Sair)</span>
+                </button>
+              </div>
+            </section>
+          </div>
         </div>
       </div>
     </header>
@@ -142,8 +348,13 @@
       </nav>
 
       <section class="plantao plantao--mobile" aria-label="Turno responsável">
-        <strong>Plantão Diurno (07:00 - 19:00)</strong>
-        <span>Enf. Ana Paula Ribeiro • COREN 412.890</span>
+        <div class="plantao__mobile-linha">
+          <div>
+            <strong id="plantao-turno-mob">Plantão Diurno (07:00 - 19:00)</strong>
+            <span id="plantao-resp-mob">Enf. Victor Barros • COREN 398.412</span>
+          </div>
+          <button type="button" id="btn-sair-mobile" class="btn-sair-mobile" aria-label="Trocar responsável ou encerrar sessão">Sair</button>
+        </div>
       </section>
     </header>
 
@@ -190,7 +401,7 @@
           <!-- Coração animado posicionado ao lado do banner "Última atualização" (fora da foto do hospital) -->
           <div class="atualizacao-grupo">
             <svg class="logo-animada logo-animada--atualizacao" viewBox="0 0 120 104" role="img" aria-label="Monitor cardíaco ativo">
-              <path class="logo__coracao" d="M60 93C56 89 15 55 11 36 7 19 20 9 36 11c10 1 19 7 24 16 5-9 14-15 24-16 16-2 29 8 25 25-4 19-45 53-49 57Z"/>
+          <path class="logo__coracao" d="M60 93C56 89 15 55 11 36 7 19 20 9 36 11c10 1 19 7 24 16 5-9 14-15 24-16 16-2 29 8 25 25-4 19-45 53-49 57Z"/>
               <path class="logo__base" d="M6 52h22q5-7 10 0h6l4 7 7-34 7 50 6-23h7q7-11 14 0h25"/>
               <path class="logo__rastro" pathLength="100" d="M6 52h22q5-7 10 0h6l4 7 7-34 7 50 6-23h7q7-11 14 0h25"/>
               <path class="logo__traco" pathLength="100" d="M6 52h22q5-7 10 0h6l4 7 7-34 7 50 6-23h7q7-11 14 0h25"/>
@@ -458,7 +669,7 @@
       <div class="campo-linha">
         <div class="campo">
           <label for="input-categoria">Categoria Assistencial</label>
-          <select id="input-categoria" name="tipo">
+          <select id="input-categoria" name="tipo" required>
             <option value="medicacao">Medicação</option>
             <option value="sinais">Sinais Vitais</option>
             <option value="curativo">Curativo</option>
@@ -466,7 +677,7 @@
         </div>
         <div class="campo">
           <label for="input-prioridade">Prioridade</label>
-          <select id="input-prioridade" name="prioridade">
+          <select id="input-prioridade" name="prioridade" required>
             <option value="normal">Normal</option>
             <option value="alta">Alta</option>
             <option value="critica">Crítica</option>

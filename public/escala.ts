@@ -68,6 +68,24 @@ interface ExtrasTarefa {
   finalizadoEm?: string; // "HH:MM"
 }
 
+const PRIORIDADES_VALIDAS: readonly Prioridade[] = ["normal", "alta", "critica"];
+
+function ehPrioridadeValida(valor: string): valor is Prioridade {
+  return (PRIORIDADES_VALIDAS as readonly string[]).includes(valor);
+}
+
+/** Compatibiliza valores de prioridade entre front-end, API e PostgreSQL (com/sem acento ou caixa alta). */
+function normalizarPrioridade(valor: unknown): Prioridade | null {
+  const limpo = String(valor ?? "")
+    .trim()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase();
+  if (limpo === "media" || limpo === "baixa") return "normal";
+  if (limpo === "urgente") return "critica";
+  return ehPrioridadeValida(limpo) ? limpo : null;
+}
+
 /** Data local no formato AAAA-MM-DD. */
 function dataIso(d: Date): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
@@ -109,7 +127,7 @@ class TarefaEnfermagem {
     this.data = extras.data ?? dataHoje();
     this.paciente = extras.paciente ?? "";
     this.responsavel = extras.responsavel ?? "";
-    this.prioridade = extras.prioridade ?? "normal";
+    this.prioridade = normalizarPrioridade(extras.prioridade) ?? "normal";
     this.tipo = extras.tipo ?? TarefaEnfermagem.inferirTipo(descricao);
     this.finalizadoEm = extras.finalizadoEm;
   }
@@ -130,7 +148,7 @@ class TarefaEnfermagem {
       dto.horario_limite,
       dto.concluida,
       dto.ala_id,
-      { data: dto.data ? dto.data.slice(0, 10) : undefined, paciente: dto.paciente, responsavel: dto.responsavel, prioridade: dto.prioridade, tipo: dto.tipo }
+      { data: dto.data ? dto.data.slice(0, 10) : undefined, paciente: dto.paciente, responsavel: dto.responsavel, prioridade: normalizarPrioridade(dto.prioridade) ?? "normal", tipo: dto.tipo }
     );
   }
 

@@ -16,9 +16,9 @@ const filtroAtual: FiltroEscala = { alaId: null, status: "todos", de: dataHoje()
 type Periodo = "hoje" | "7" | "30" | "custom";
 let periodoAtual: Periodo = "hoje";
 
-/** Escopo dos indicadores: unidade + período, sem os cards fechados no "✕". */
+/** Escopo dos indicadores: unidade + período (ocultar um card no "✕" é apenas visual e não altera os KPIs do plantão). */
 function escopoAtual(): EscopoEscala {
-  return { alaId: filtroAtual.alaId, de: filtroAtual.de, ate: filtroAtual.ate, excluir: ocultos };
+  return { alaId: filtroAtual.alaId, de: filtroAtual.de, ate: filtroAtual.ate };
 }
 const ocultos = new Set<number>(); // cards fechados no "✕" (só visual)
 const abertos = new Set<number>(); // cards com "Detalhes" aberto
@@ -171,12 +171,47 @@ function carregarDemonstracao(): void {
 }
 
 // ---------- Carregamento ----------
+const CHAVE_EXTRAS_TAREFAS = "pontovital-extras-tarefas-v1";
+
+function lerExtrasPersistidos(): Record<string, ExtrasTarefa> {
+  try {
+    const bruto = window.localStorage.getItem(CHAVE_EXTRAS_TAREFAS);
+    return bruto ? (JSON.parse(bruto) as Record<string, ExtrasTarefa>) : {};
+  } catch {
+    return {};
+  }
+}
+
+function salvarExtraPersistido(id: number, extras: ExtrasTarefa): void {
+  try {
+    const mapa = lerExtrasPersistidos();
+    mapa[String(id)] = extras;
+    window.localStorage.setItem(CHAVE_EXTRAS_TAREFAS, JSON.stringify(mapa));
+  } catch {
+    /* sem localStorage */
+  }
+}
+
 async function carregarDados(): Promise<void> {
   try {
     const novasAlas = await api<Ala[]>("/api/alas");
     const dtos = await api<TarefaDTO[]>("/api/tarefas");
+    const cacheExtras = lerExtrasPersistidos();
     alas = novasAlas;
-    escala.definirTarefas(dtos.map(TarefaEnfermagem.deDTO));
+    escala.definirTarefas(
+      dtos.map((dto) => {
+        const salvo = cacheExtras[String(dto.id)] ?? {};
+        return TarefaEnfermagem.deDTO({
+          ...salvo,
+          ...dto,
+          prioridade: dto.prioridade ?? salvo.prioridade,
+          paciente: dto.paciente ?? salvo.paciente,
+          responsavel: dto.responsavel ?? salvo.responsavel,
+          tipo: dto.tipo ?? salvo.tipo,
+          data: dto.data ?? salvo.data,
+        });
+      })
+    );
     modoDemonstracao = false;
   } catch {
     if (!modoDemonstracao) carregarDemonstracao(); // não reinicia os dados de exemplo a cada refresh
@@ -469,42 +504,75 @@ function configurarFormulario(): void {
     const leito = String(dados.get("leito") ?? "").trim();
     const paciente = String(dados.get("paciente") ?? "").trim();
     const descricao = String(dados.get("descricao") ?? "").trim();
-    const horario = String(dados.get("horario_limite") ?? "");
-    const data = String(dados.get("data") ?? "") || dataHoje();
-    const alaId = Number(dados.get("ala_id"));
+    const horario = String(dados.get("horario_limite") ?? "").trim();
+    const data = String(dados.get("data") ?? "").trim() || dataHoje();
+    const alaTexto = String(dados.get("ala_id") ?? "").trim();
+    const alaId = alaTexto ? Number(alaTexto) : NaN;
     const responsavel = String(dados.get("responsavel") ?? "").trim();
-    const prioridade = String(dados.get("prioridade") ?? "normal") as Prioridade;
-    const tipo = String(dados.get("tipo") ?? "medicacao") as TipoCuidado;
+    const prioridadeNormalizada = normalizarPrioridade(dados.get("prioridade"));
+    const tipoBruto = String(dados.get("tipo") ?? "medicacao").trim();
+    const tipo: TipoCuidado =
+      tipoBruto === "sinais" || tipoBruto === "curativo" || tipoBruto === "medicacao"
+        ? tipoBruto
+        : "medicacao";
 
-    // Campos obrigatórios antes do envio ao POST /api/tarefas
-    if (!leito || !descricao || !horario || !alaId || !responsavel) {
-      erro.textContent = "Preencha leito, setor, horário, diagnóstico/conduta e responsável.";
+    // Validação estrita dos campos obrigatórios e da prioridade antes do POST /api/tarefas
+    const horarioValido = /^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/.test(horario);
+    const alaValida = Number.isInteger(alaId) && alaId > 0;
+    if (!leito || !descricao || !horarioValido || !alaValida || !responsavel || !prioridadeNormalizada) {
+      erro.textContent = !prioridadeNormalizada
+        ? "Selecione uma prioridade válida (Normal, Alta ou Crítica)."
+        : "Preencha leito, setor válido, horário (HH:MM), diagnóstico/conduta, prioridade e responsável.";
       return;
     }
+
+    const prioridade: Prioridade = prioridadeNormalizada;
 
     try {
       let nova: TarefaEnfermagem;
       const extras: ExtrasTarefa = { data, paciente, responsavel, prioridade, tipo };
       if (modoDemonstracao) {
-        nova = new TarefaEnfermagem(Date.now(), leito, descricao, horario, false, alaId, extras);
+        nova = new TarefaEnfermagem(Date.now(), leito, descricao, horario.slice(0, 5), false, alaId, extras);
       } else {
         const criada = await api<TarefaDTO>("/api/tarefas", {
           method: "POST",
           body: JSON.stringify({
-            leito, descricao, horario_limite: horario, data, ala_id: alaId, concluida: false,
-            paciente, responsavel, prioridade, tipo,
+            leito,
+            descricao,
+            horario_limite: horario.slice(0, 5),
+            concluida: false,
+            ala_id: alaId,
+            data,
+            paciente,
+            responsavel,
+            prioridade,
+            tipo,
           }),
         });
-        nova = TarefaEnfermagem.deDTO({ ...criada, ...extras });
+        const idCriado = Number(criada?.id) || Date.now();
+        salvarExtraPersistido(idCriado, extras);
+        nova = TarefaEnfermagem.deDTO({
+          id: idCriado,
+          leito: criada?.leito ?? leito,
+          descricao: criada?.descricao ?? descricao,
+          horario_limite: criada?.horario_limite ?? horario.slice(0, 5),
+          concluida: Boolean(criada?.concluida ?? false),
+          ala_id: Number(criada?.ala_id ?? alaId),
+          ...extras,
+          ...(criada?.prioridade ? { prioridade: normalizarPrioridade(criada.prioridade) ?? prioridade } : {}),
+        });
       }
       escala.adicionar(nova);
       formulario.reset();
+      if (sessaoAtiva) {
+        porId<HTMLInputElement>("input-responsavel").value = `${sessaoAtiva.nome} • ${sessaoAtiva.coren}`;
+      }
       dialogo.close();
       // Se a data do novo registro estiver fora do período em tela, mostra o período certo
       if (data < (filtroAtual.de ?? data) || data > (filtroAtual.ate ?? data)) definirPeriodo("hoje");
       renderizar();
     } catch {
-      erro.textContent = "Não foi possível salvar. Verifique a conexão com a API.";
+      erro.textContent = "Não foi possível salvar no banco de dados. Verifique a conexão com a API.";
     }
   });
 }
@@ -710,7 +778,7 @@ function renderizarListaAlertas(agora = new Date()): void {
   const vazio = porId("alertas-vazio");
   const atrasadas = escala
     .todas(filtroAtual.de, filtroAtual.ate)
-    .filter((t) => !ocultos.has(t.id) && t.estaAtrasada(agora));
+    .filter((t) => t.estaAtrasada(agora));
 
   lista.replaceChildren(
     ...atrasadas.map((t) => {
@@ -741,6 +809,12 @@ function configurarAlertas(): void {
 
   botao.addEventListener("click", (e) => {
     e.stopPropagation();
+    const popPerfil = document.getElementById("popover-perfil");
+    const btnPerfil = document.getElementById("btn-perfil");
+    if (popPerfil && !popPerfil.hidden) {
+      popPerfil.hidden = true;
+      btnPerfil?.setAttribute("aria-expanded", "false");
+    }
     alternar();
   });
 
@@ -754,11 +828,640 @@ function configurarAlertas(): void {
   });
 }
 
+
+// =====================================================================
+// SEGURANÇA, LOGIN DE RESPONSÁVEIS E MENU DE PERFIL ("VB")
+// =====================================================================
+interface ResponsavelSistema {
+  usuario: string;
+  senha: string;
+  nome: string;
+  coren: string;
+  sigla: string;
+  turno: string;
+}
+
+const CHAVE_RESPONSAVEIS = "pontovital-responsaveis-v1";
+const CHAVE_SESSAO = "pontovital-sessao-ativa";
+
+const RESPONSAVEIS_PADRAO: ResponsavelSistema[] = [
+  {
+    usuario: "vb",
+    senha: "1234",
+    nome: "Enf. Victor Barros",
+    coren: "COREN 398.412",
+    sigla: "VB",
+    turno: "Plantão Diurno (07:00 - 19:00)",
+  },
+  {
+    usuario: "ana",
+    senha: "1234",
+    nome: "Enf. Ana Paula Ribeiro",
+    coren: "COREN 412.890",
+    sigla: "AP",
+    turno: "Plantão Diurno (07:00 - 19:00)",
+  },
+  {
+    usuario: "mariana",
+    senha: "1234",
+    nome: "Téc. Enf. Mariana Souza",
+    coren: "COREN 625.104",
+    sigla: "MS",
+    turno: "Plantão Noturno (19:00 - 07:00)",
+  },
+];
+
+let sessaoAtiva: ResponsavelSistema | null = null;
+
+/** Remove acentos, prefixos de cargo (Enf., Téc. Enf., Dr.) e espaços extras para busca inteligente. */
+function normalizarTextoBusca(valor: string): string {
+  return valor
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/^(enf\.?|enfermeir[oa]\s+|tec\.?\s*enf\.?|tecnic[oa]\s+de\s+enfermagem\s+|dr\.?|dra\.?)/i, "")
+    .replace(/[^a-z0-9\s]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function apenasDigitos(valor: string): string {
+  return valor.replace(/\D+/g, "");
+}
+
+function nomeSemCargo(nome: string): string {
+  return nome.replace(/^(Enf\.|Enfermeir[oa]|Téc\.\s*Enf\.|Tec\.\s*Enf\.|Dr\.|Dra\.)\s*/i, "").trim();
+}
+
+/**
+ * Localiza o responsável pelo login exato, iniciais, número de COREN,
+ * nome completo (com ou sem "Enf." e sem acentos) ou primeiro/último nome.
+ */
+function buscarResponsavelPorEntrada(entrada: string, lista: ResponsavelSistema[]): ResponsavelSistema | undefined {
+  const bruto = entrada.trim();
+  if (!bruto) return undefined;
+
+  const brutoLower = bruto.toLowerCase();
+  const norm = normalizarTextoBusca(bruto);
+  const digitos = apenasDigitos(bruto);
+
+  // 1. Correspondência exata prioritária (usuário, sigla, nome completo com/sem cargo ou COREN)
+  const exato = lista.find((r) => {
+    const rNormNome = normalizarTextoBusca(r.nome);
+    const rNormUser = normalizarTextoBusca(r.usuario);
+    const rDigitos = apenasDigitos(r.coren);
+    return (
+      r.usuario.toLowerCase() === brutoLower ||
+      r.sigla.toLowerCase() === brutoLower ||
+      r.nome.toLowerCase() === brutoLower ||
+      nomeSemCargo(r.nome).toLowerCase() === brutoLower ||
+      (norm.length > 0 && (rNormNome === norm || rNormUser === norm)) ||
+      (digitos.length >= 3 && rDigitos === digitos)
+    );
+  });
+  if (exato) return exato;
+
+  // 2. Correspondência por palavras do nome (ex.: "Victor", "Ana Paula", "Mariana", "Barros")
+  if (norm.length >= 2) {
+    const tokensBusca = norm.split(" ");
+    const porTokens = lista.find((r) => {
+      const rNormNome = normalizarTextoBusca(r.nome);
+      const palavrasNome = rNormNome.split(" ");
+      return tokensBusca.every((tk) => palavrasNome.some((p) => p.startsWith(tk)));
+    });
+    if (porTokens) return porTokens;
+
+    // 3. Substring flexível no nome ou usuário
+    const parcial = lista.find((r) => {
+      const rNormNome = normalizarTextoBusca(r.nome);
+      return rNormNome.includes(norm) || r.usuario.toLowerCase().includes(norm);
+    });
+    if (parcial) return parcial;
+  }
+
+  // 4. Trecho numérico do COREN
+  if (digitos.length >= 3) {
+    return lista.find((r) => apenasDigitos(r.coren).includes(digitos));
+  }
+
+  return undefined;
+}
+
+function gerarUsuarioAutomatico(nome: string, listaExistente: ResponsavelSistema[]): string {
+  const baseLimpa = normalizarTextoBusca(nome).split(" ")[0] || "responsavel";
+  let candidato = baseLimpa;
+  let sufixo = 2;
+  while (listaExistente.some((r) => r.usuario.toLowerCase() === candidato)) {
+    candidato = `${baseLimpa}${sufixo}`;
+    sufixo++;
+  }
+  return candidato;
+}
+
+function gerarSigla(nome: string, sugerida = ""): string {
+  const limpa = sugerida.trim().toUpperCase();
+  if (limpa.length >= 2) return limpa.slice(0, 3);
+  const semCargo = nomeSemCargo(nome);
+  const ignorar = new Set(["de", "da", "do", "dos", "das", "e"]);
+  const partes = semCargo
+    .split(/\s+/)
+    .filter((p) => p.length > 0 && !ignorar.has(p.toLowerCase()));
+  if (partes.length === 0) return "PV";
+  if (partes.length === 1) return partes[0].slice(0, 2).toUpperCase();
+  return (partes[0][0] + partes[partes.length - 1][0]).toUpperCase();
+}
+
+function formatarCoren(valor: string): string {
+  const limpo = valor.trim();
+  if (!limpo) return "COREN Não informado";
+  return /^coren\b/i.test(limpo) ? limpo : `COREN ${limpo}`;
+}
+
+function carregarResponsaveis(): ResponsavelSistema[] {
+  try {
+    const salvo = window.localStorage.getItem(CHAVE_RESPONSAVEIS);
+    if (salvo) {
+      const lista = JSON.parse(salvo) as ResponsavelSistema[];
+      if (Array.isArray(lista) && lista.length > 0) return lista;
+    }
+  } catch {
+    /* fallback para lista padrão */
+  }
+  return [...RESPONSAVEIS_PADRAO];
+}
+
+function salvarResponsaveis(lista: ResponsavelSistema[]): void {
+  try {
+    window.localStorage.setItem(CHAVE_RESPONSAVEIS, JSON.stringify(lista));
+  } catch {
+    /* sem localStorage disponível */
+  }
+}
+
+function sincronizarResponsavelNaInterface(resp: ResponsavelSistema): void {
+  sessaoAtiva = resp;
+  const linhaProfissional = `${resp.nome} • ${resp.coren}`;
+  const linhaCompleta = `${resp.turno} • ${linhaProfissional}`;
+
+  porId("avatar-sigla").textContent = resp.sigla;
+  porId("btn-perfil").setAttribute("aria-label", `Menu de ${resp.nome} (${resp.sigla})`);
+  porId("perfil-avatar").textContent = resp.sigla;
+  porId("perfil-nome").textContent = resp.nome;
+  porId("perfil-coren").textContent = resp.coren;
+  porId<HTMLSelectElement>("perfil-select-turno").value = resp.turno;
+
+  porId("plantao-turno-web").textContent = resp.turno;
+  porId("plantao-resp-web").textContent = linhaProfissional;
+  porId("plantao-turno-mob").textContent = resp.turno;
+  porId("plantao-resp-mob").textContent = linhaProfissional;
+
+  porId<HTMLInputElement>("config-plantao").value = linhaCompleta;
+  const inputResp = porId<HTMLInputElement>("input-responsavel");
+  inputResp.defaultValue = linhaProfissional;
+  inputResp.value = linhaProfissional;
+}
+
+function fecharPopoversTopo(): void {
+  const popAlertas = porId("popover-alertas");
+  const btnAlertas = porId("btn-alertas");
+  const popPerfil = porId("popover-perfil");
+  const btnPerfil = porId("btn-perfil");
+
+  popAlertas.hidden = true;
+  btnAlertas.setAttribute("aria-expanded", "false");
+  popPerfil.hidden = true;
+  btnPerfil.setAttribute("aria-expanded", "false");
+}
+
+function atualizarFeedbackIdentificacao(): void {
+  const inputUsuario = porId<HTMLInputElement>("login-usuario");
+  const btnLimpar = porId("btn-limpar-usuario");
+  const avisoId = porId("login-identificado");
+  const valor = inputUsuario.value.trim();
+
+  btnLimpar.hidden = valor.length === 0;
+
+  const lista = carregarResponsaveis();
+  const achado = buscarResponsavelPorEntrada(valor, lista);
+
+  document.querySelectorAll<HTMLElement>(".login-chip").forEach((chip) => {
+    chip.classList.toggle("login-chip--ativo", Boolean(achado && chip.dataset.usuario === achado.usuario));
+  });
+
+  if (!valor) {
+    avisoId.textContent = "";
+    avisoId.classList.remove("login-identificado--aviso");
+    return;
+  }
+
+  if (achado) {
+    avisoId.textContent = `✓ Perfil reconhecido: ${achado.nome} (${achado.coren})`;
+    avisoId.classList.remove("login-identificado--aviso");
+  } else {
+    avisoId.textContent = "Nenhum perfil encontrado com esse nome — você pode cadastrá-lo na aba ao lado.";
+    avisoId.classList.add("login-identificado--aviso");
+  }
+}
+
+function preencherSugestoesDatalist(): void {
+  const datalist = porId("sugestoes-responsaveis");
+  const lista = carregarResponsaveis();
+  datalist.replaceChildren(
+    ...lista.map((r) => {
+      const opt = document.createElement("option");
+      opt.value = nomeSemCargo(r.nome);
+      opt.label = `${r.nome} • ${r.coren} (usuário: ${r.usuario})`;
+      return opt;
+    })
+  );
+}
+
+function listaDifereDoPadrao(lista: ResponsavelSistema[]): boolean {
+  if (lista.length !== RESPONSAVEIS_PADRAO.length) return true;
+  const usuariosPadrao = RESPONSAVEIS_PADRAO.map((p) => `${p.usuario}:${p.senha}`).join("|");
+  const usuariosAtuais = lista.map((p) => `${p.usuario}:${p.senha}`).join("|");
+  return usuariosPadrao !== usuariosAtuais;
+}
+
+function removerResponsavelHabilitado(alvo: ResponsavelSistema): void {
+  const lista = carregarResponsaveis();
+  const erro = porId("login-erro");
+  porId("btn-redefinir-senha").hidden = true;
+
+  if (lista.length <= 1) {
+    erro.textContent = "É necessário manter pelo menos 1 responsável habilitado no sistema.";
+    return;
+  }
+
+  const confirmar = window.confirm(
+    `Deseja remover o responsável "${alvo.nome}" (${alvo.coren}) da lista de acesso?`
+  );
+  if (!confirmar) return;
+
+  const novaLista = lista.filter((r) => r.usuario.toLowerCase() !== alvo.usuario.toLowerCase());
+  salvarResponsaveis(novaLista);
+
+  const usuarioInput = porId<HTMLInputElement>("login-usuario");
+  const reconhecido = buscarResponsavelPorEntrada(usuarioInput.value, [alvo]);
+  if (reconhecido) {
+    usuarioInput.value = "";
+    porId<HTMLInputElement>("login-senha").value = "";
+  }
+
+  if (sessaoAtiva && sessaoAtiva.usuario.toLowerCase() === alvo.usuario.toLowerCase()) {
+    try {
+      window.sessionStorage.removeItem(CHAVE_SESSAO);
+    } catch {
+      /* ignora */
+    }
+    sessaoAtiva = null;
+    if (novaLista[0]) sincronizarResponsavelNaInterface(novaLista[0]);
+  }
+
+  erro.textContent = "";
+  renderizarChipsResponsaveis();
+  porId("login-identificado").textContent = `✓ Responsável ${nomeSemCargo(alvo.nome)} removido com sucesso.`;
+  porId("login-identificado").classList.remove("login-identificado--aviso");
+}
+
+function renderizarChipsResponsaveis(): void {
+  const container = porId("lista-chips-login");
+  const lista = carregarResponsaveis();
+  const usuarioInput = porId<HTMLInputElement>("login-usuario");
+  const senhaInput = porId<HTMLInputElement>("login-senha");
+  const turnoSelect = porId<HTMLSelectElement>("login-turno");
+  const atualReconhecido = buscarResponsavelPorEntrada(usuarioInput.value, lista);
+  const btnRestaurar = porId("btn-restaurar-responsaveis");
+
+  btnRestaurar.hidden = !listaDifereDoPadrao(lista);
+  preencherSugestoesDatalist();
+
+  container.replaceChildren(
+    ...lista.map((r) => {
+      const item = criar("div", "login-chip-item");
+
+      const btn = criar("button", "login-chip");
+      btn.type = "button";
+      btn.dataset.usuario = r.usuario;
+      if (atualReconhecido && atualReconhecido.usuario === r.usuario) {
+        btn.classList.add("login-chip--ativo");
+      }
+
+      const sigla = criar("span", "login-chip__sigla", r.sigla);
+      const dados = criar("span", "login-chip__dados");
+      dados.append(
+        criar("strong", undefined, nomeSemCargo(r.nome)),
+        criar("small", undefined, `${r.coren} • @${r.usuario}`)
+      );
+
+      btn.append(sigla, dados);
+      btn.addEventListener("click", () => {
+        usuarioInput.value = nomeSemCargo(r.nome);
+        turnoSelect.value = r.turno;
+        porId("login-erro").textContent = "";
+        porId("btn-redefinir-senha").hidden = true;
+        atualizarFeedbackIdentificacao();
+        senhaInput.focus();
+      });
+
+      const btnExcluir = criar("button", "login-chip__excluir", "✕");
+      btnExcluir.type = "button";
+      btnExcluir.title = `Remover ${r.nome}`;
+      btnExcluir.setAttribute("aria-label", `Remover responsável ${r.nome}`);
+      btnExcluir.addEventListener("click", (e) => {
+        e.stopPropagation();
+        removerResponsavelHabilitado(r);
+      });
+
+      item.append(btn, btnExcluir);
+      return item;
+    })
+  );
+
+  atualizarFeedbackIdentificacao();
+}
+
+function abrirTelaLogin(modo: "entrar" | "cadastrar" = "entrar"): void {
+  fecharPopoversTopo();
+  const telaLogin = porId("tela-login");
+  telaLogin.hidden = false;
+  document.body.classList.add("bloqueado-login");
+  alternarAbaLogin(modo);
+  renderizarChipsResponsaveis();
+}
+
+function fecharTelaLogin(): void {
+  const telaLogin = porId("tela-login");
+  telaLogin.hidden = true;
+  document.body.classList.remove("bloqueado-login");
+}
+
+function alternarAbaLogin(modo: "entrar" | "cadastrar"): void {
+  const entrar = modo === "entrar";
+  const abaEntrar = porId("aba-entrar");
+  const abaCadastrar = porId("aba-cadastrar");
+  const painelEntrar = porId("painel-entrar");
+  const painelCadastrar = porId("painel-cadastrar");
+
+  abaEntrar.classList.toggle("login-aba--ativa", entrar);
+  abaEntrar.setAttribute("aria-selected", String(entrar));
+  abaCadastrar.classList.toggle("login-aba--ativa", !entrar);
+  abaCadastrar.setAttribute("aria-selected", String(!entrar));
+
+  painelEntrar.hidden = !entrar;
+  painelCadastrar.hidden = entrar;
+  porId("login-erro").textContent = "";
+  porId("btn-redefinir-senha").hidden = true;
+  porId("cad-erro").textContent = "";
+}
+
+function autenticarSessao(resp: ResponsavelSistema): void {
+  try {
+    window.sessionStorage.setItem(CHAVE_SESSAO, JSON.stringify(resp));
+  } catch {
+    /* sem sessionStorage */
+  }
+  sincronizarResponsavelNaInterface(resp);
+  fecharTelaLogin();
+}
+
+function encerrarSessao(modo: "entrar" | "cadastrar" = "entrar"): void {
+  try {
+    window.sessionStorage.removeItem(CHAVE_SESSAO);
+  } catch {
+    /* ignora */
+  }
+  sessaoAtiva = null;
+  porId<HTMLInputElement>("login-senha").value = "";
+  abrirTelaLogin(modo);
+}
+
+function configurarAutenticacaoEPerfil(): void {
+  const inputUsuario = porId<HTMLInputElement>("login-usuario");
+  const inputSenha = porId<HTMLInputElement>("login-senha");
+  const btnLimpar = porId("btn-limpar-usuario");
+
+  // 1. Abas da tela de login e restauração da lista padrão
+  porId("aba-entrar").addEventListener("click", () => alternarAbaLogin("entrar"));
+  porId("aba-cadastrar").addEventListener("click", () => alternarAbaLogin("cadastrar"));
+  porId("btn-restaurar-responsaveis").addEventListener("click", () => {
+    if (!window.confirm("Restaurar a lista original de responsáveis habilitados (Victor Barros, Ana Paula e Mariana Souza)?")) {
+      return;
+    }
+    try {
+      window.localStorage.removeItem(CHAVE_RESPONSAVEIS);
+    } catch {
+      /* ignora */
+    }
+    inputUsuario.value = "";
+    inputSenha.value = "";
+    porId("login-erro").textContent = "";
+    porId("btn-redefinir-senha").hidden = true;
+    renderizarChipsResponsaveis();
+    porId("login-identificado").textContent = "✓ Lista padrão de responsáveis restaurada (senha: 1234).";
+    porId("login-identificado").classList.remove("login-identificado--aviso");
+  });
+
+  // 2. Reconhecimento em tempo real ao digitar nome, usuário ou COREN + botão limpar
+  inputUsuario.addEventListener("input", () => {
+    porId("login-erro").textContent = "";
+  porId("btn-redefinir-senha").hidden = true;
+    const encontrado = buscarResponsavelPorEntrada(inputUsuario.value, carregarResponsaveis());
+    if (encontrado) {
+      porId<HTMLSelectElement>("login-turno").value = encontrado.turno;
+    }
+    atualizarFeedbackIdentificacao();
+  });
+
+  btnLimpar.addEventListener("click", () => {
+    inputUsuario.value = "";
+    porId("login-erro").textContent = "";
+  porId("btn-redefinir-senha").hidden = true;
+    atualizarFeedbackIdentificacao();
+    inputUsuario.focus();
+  });
+
+  // 3. Botão Mostrar / Ocultar senha
+  const btnVerSenha = porId("btn-ver-senha");
+  btnVerSenha.addEventListener("click", () => {
+    const visivel = inputSenha.type === "text";
+    inputSenha.type = visivel ? "password" : "text";
+    btnVerSenha.textContent = visivel ? "Mostrar" : "Ocultar";
+    btnVerSenha.setAttribute("aria-pressed", String(!visivel));
+  });
+
+  // 4. Submissão de Login (aceita nome completo, primeiro nome, sem acento, usuário, sigla ou COREN)
+  porId<HTMLFormElement>("painel-entrar").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const termoBruto = inputUsuario.value.trim();
+    const senha = inputSenha.value.trim();
+    const turnoEscolhido = porId<HTMLSelectElement>("login-turno").value;
+    const erro = porId("login-erro");
+
+    if (!termoBruto || !senha) {
+      erro.textContent = "Informe o nome/usuário do responsável e a senha de segurança.";
+      return;
+    }
+
+    const lista = carregarResponsaveis();
+    const encontrado = buscarResponsavelPorEntrada(termoBruto, lista);
+
+    if (!encontrado) {
+      erro.textContent = "Responsável não encontrado. Selecione um perfil abaixo ou cadastre na aba '+ Cadastrar Responsável'.";
+      return;
+    }
+
+    const btnRedefinir = porId("btn-redefinir-senha");
+    if (encontrado.senha !== senha) {
+      erro.textContent = `Senha incorreta para ${encontrado.nome}.`;
+      btnRedefinir.hidden = false;
+      btnRedefinir.onclick = () => {
+        const atualizados = carregarResponsaveis().map((r) =>
+          r.usuario === encontrado.usuario ? { ...r, senha: "1234" } : r
+        );
+        salvarResponsaveis(atualizados);
+        inputSenha.value = "1234";
+        btnRedefinir.hidden = true;
+        erro.textContent = "";
+        porId("login-identificado").textContent = `✓ Senha de ${encontrado.nome} redefinida para 1234! Clique em Acessar.`;
+      };
+      return;
+    }
+
+    btnRedefinir.hidden = true;
+    erro.textContent = "";
+    autenticarSessao({ ...encontrado, turno: turnoEscolhido });
+  });
+
+  // 5. Cadastro de Novo Responsável (usuário opcional: gera automaticamente pelo primeiro nome se vazio)
+  const cadNome = porId<HTMLInputElement>("cad-nome");
+  const cadUsuario = porId<HTMLInputElement>("cad-usuario");
+  cadNome.addEventListener("blur", () => {
+    if (!cadUsuario.value.trim() && cadNome.value.trim()) {
+      cadUsuario.value = gerarUsuarioAutomatico(cadNome.value, carregarResponsaveis());
+    }
+  });
+
+  porId<HTMLFormElement>("painel-cadastrar").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const nomeDigitado = cadNome.value.trim();
+    const corenDigitado = porId<HTMLInputElement>("cad-coren").value.trim();
+    const siglaDigitada = porId<HTMLInputElement>("cad-sigla").value.trim();
+    const lista = carregarResponsaveis();
+    const usuarioFinal = (cadUsuario.value.trim().toLowerCase().replace(/\s+/g, ".") || gerarUsuarioAutomatico(nomeDigitado, lista));
+    const senha = porId<HTMLInputElement>("cad-senha").value.trim();
+    const turno = porId<HTMLSelectElement>("cad-turno").value;
+    const erro = porId("cad-erro");
+
+    if (!nomeDigitado || !corenDigitado || senha.length < 4) {
+      erro.textContent = "Informe o nome completo, o registro COREN e uma senha com pelo menos 4 caracteres.";
+      return;
+    }
+
+    if (lista.some((r) => r.usuario.toLowerCase() === usuarioFinal)) {
+      erro.textContent = `O usuário '${usuarioFinal}' já está em uso. Informe outro identificador no campo Usuário.`;
+      return;
+    }
+
+    const novo: ResponsavelSistema = {
+      usuario: usuarioFinal,
+      senha,
+      nome: nomeDigitado,
+      coren: formatarCoren(corenDigitado),
+      sigla: gerarSigla(nomeDigitado, siglaDigitada),
+      turno,
+    };
+
+    lista.push(novo);
+    salvarResponsaveis(lista);
+    porId<HTMLFormElement>("painel-cadastrar").reset();
+    erro.textContent = "";
+    autenticarSessao(novo);
+  });
+
+  // 6. Botão "VB" (Menu de Perfil no topo direito)
+  const btnPerfil = porId("btn-perfil");
+  const popPerfil = porId("popover-perfil");
+
+  btnPerfil.addEventListener("click", (e) => {
+    e.stopPropagation();
+    const vaiAbrir = popPerfil.hidden;
+    fecharPopoversTopo();
+    popPerfil.hidden = !vaiAbrir;
+    btnPerfil.setAttribute("aria-expanded", String(vaiAbrir));
+  });
+
+  porId<HTMLSelectElement>("perfil-select-turno").addEventListener("change", (e) => {
+    if (!sessaoAtiva) return;
+    const novoTurno = (e.target as HTMLSelectElement).value;
+    const atualizado: ResponsavelSistema = { ...sessaoAtiva, turno: novoTurno };
+    autenticarSessao(atualizado);
+  });
+
+  porId("btn-perfil-config").addEventListener("click", () => {
+    fecharPopoversTopo();
+    window.location.hash = "#configuracoes";
+  });
+
+  porId("btn-perfil-trocar").addEventListener("click", () => {
+    inputUsuario.value = "";
+    encerrarSessao("entrar");
+  });
+
+  porId("btn-perfil-sair").addEventListener("click", () => {
+    inputUsuario.value = "";
+    encerrarSessao("entrar");
+  });
+
+  porId("btn-sair-mobile").addEventListener("click", () => {
+    inputUsuario.value = "";
+    encerrarSessao("entrar");
+  });
+
+  document.addEventListener("click", (e) => {
+    const alvo = e.target as Node | null;
+    if (!popPerfil.hidden && alvo && !popPerfil.contains(alvo) && !btnPerfil.contains(alvo)) {
+      popPerfil.hidden = true;
+      btnPerfil.setAttribute("aria-expanded", "false");
+    }
+  });
+
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") {
+      fecharPopoversTopo();
+    }
+  });
+
+  // 7. Verificar sessão autenticada na aba atual
+  try {
+    const salva = window.sessionStorage.getItem(CHAVE_SESSAO);
+    if (salva) {
+      const resp = JSON.parse(salva) as ResponsavelSistema;
+      if (resp && resp.nome && resp.sigla) {
+        sincronizarResponsavelNaInterface(resp);
+        fecharTelaLogin();
+        return;
+      }
+    }
+  } catch {
+    /* segue para tela de login */
+  }
+
+  // Campo de responsável inicia limpo e pronto para digitar qualquer nome ou clicar em um perfil
+  const inicial = carregarResponsaveis()[0];
+  if (inicial) {
+    sincronizarResponsavelNaInterface(inicial);
+  }
+  inputUsuario.value = "";
+  abrirTelaLogin("entrar");
+}
+
 // ---------- Início ----------
 configurarFiltros();
 configurarFormulario();
 configurarConfiguracoes();
 configurarAlertas();
+configurarAutenticacaoEPerfil();
 window.addEventListener("hashchange", mostrarTela);
 mostrarTela();
 void carregarDados();
