@@ -3,12 +3,11 @@
   Local: src/routers/
   Descrição: Responsável por definir as rotas da API relacionadas.
 
-  Atualizado em: 03/12/2026 ás 19:14
-
+  Atualizado em: 07/12/2026 ás 22:30
 */
 
 import express from 'express';//Importando o módulo Express para criar o roteador
-import {listarAlas} from '../controllers/alasControlador.ts';//Importando a função listarAlas do controlador de alas
+import {listarAlas} from '../controllers/alasControlador';//Importando a função listarAlas do controlador de alas
 
 const router = express.Router(); //Instanciando o roteador do Express
 

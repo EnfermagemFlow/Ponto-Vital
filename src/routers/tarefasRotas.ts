@@ -1,8 +1,11 @@
 /*
-  Responsável por definir as rotas da API relacionadas
+  Arquivo: tarefasRotas.ts
+  Local: src/routers/
+  Descrição: Responsável por definir as rotas da API relacionadas
   às tarefas de enfermagem, conectando os endpoints
   aos Controllers responsáveis pelas operações.
 */
+
 import express from 'express'; // Importando o módulo Express para criar o roteador
 import { criarTarefa, listarTarefas ,concluirTarefa } from '../controllers/tarefasControlador'; // Importando as funções do controlador de tarefas
 import { pool } from '../config/db';
