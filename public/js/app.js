@@ -4,7 +4,7 @@
 // Layout e textos seguem o Figma "Sem título" (WEB 01–06 e APP 01–06).
 // =====================================================================
 /** Endereço da API Express. Troque se o backend usar outra porta. */
-const API_BASE = "http://localhost:3000";
+const API_BASE = window.location.origin;
 /** Se a API não responder, a tela usa dados de exemplo (modo demonstração). */
 let modoDemonstracao = false;
 const escala = new EscalaPlantao();
@@ -12,9 +12,9 @@ let alas = [];
 // Período padrão = Hoje (botões Hoje / 7 dias / 30 dias / Personalizado)
 const filtroAtual = { alaId: null, status: "todos", de: dataHoje(), ate: dataHoje() };
 let periodoAtual = "hoje";
-/** Escopo dos indicadores: unidade + período, sem os cards fechados no "✕". */
+/** Escopo dos indicadores: unidade + período (ocultar um card no "✕" é apenas visual e não altera os KPIs do plantão). */
 function escopoAtual() {
-    return { alaId: filtroAtual.alaId, de: filtroAtual.de, ate: filtroAtual.ate, excluir: ocultos };
+    return { alaId: filtroAtual.alaId, de: filtroAtual.de, ate: filtroAtual.ate };
 }
 const ocultos = new Set(); // cards fechados no "✕" (só visual)
 const abertos = new Set(); // cards com "Detalhes" aberto
@@ -31,7 +31,8 @@ const ROTULO_TIPO = {
 const ROTULO_PRIORIDADE = {
     normal: "Normal",
     alta: "Alta",
-    critica: "Crítica",
+    baixa: "Baixa",
+    media: "Média",
 };
 const ROTULO_STATUS_ASSISTENCIAL = {
     atrasada: "ATRASADO",
@@ -97,8 +98,15 @@ async function api(caminho, opcoes) {
         headers: { "Content-Type": "application/json" },
         ...opcoes,
     });
+    if (resposta.status === 401 && caminho !== "/api/login" && caminho !== "/api/sessao") {
+        sessaoAtiva = null;
+        escala.definirTarefas([]);
+        alas = [];
+        abrirTelaLogin("entrar");
+    }
     if (!resposta.ok) {
-        throw new Error(`Erro ${resposta.status} em ${caminho}`);
+        const detalhe = await resposta.json().catch(() => ({}));
+        throw new Error(detalhe.erro || detalhe.mensagem || `Erro ${resposta.status} em ${caminho}`);
     }
     return (await resposta.json());
 }
@@ -129,7 +137,7 @@ function carregarDemonstracao() {
     const cenarioAtraso = new URLSearchParams(window.location.search).get("cenario") === "atraso";
     if (cenarioAtraso) {
         escala.definirTarefas([
-            new TarefaEnfermagem(1, "101", "Administrar Vancomicina 1g EV (Bomba de Infusão)", horaDeslocada(-15), false, 1, { paciente: "Carlos Eduardo Mendes", responsavel: resp, prioridade: "critica", tipo: "medicacao" }),
+            new TarefaEnfermagem(1, "101", "Administrar Vancomicina 1g EV (Bomba de Infusão)", horaDeslocada(-15), false, 1, { paciente: "Carlos Eduardo Mendes", responsavel: resp, prioridade: "alta", tipo: "medicacao" }),
             new TarefaEnfermagem(2, "102", "Monitorização hemodinâmica e aferição de sinais vitais", horaDeslocada(-25), false, 1, { paciente: "Roberto Almeida Prado", responsavel: resp, prioridade: "alta", tipo: "sinais" }),
             new TarefaEnfermagem(3, "103", "Curativo oclusivo", horaDeslocada(45), false, 2, { paciente: "Mariana Costa Silva", responsavel: resp, tipo: "curativo" }),
             ...historicoDemonstracao(resp),
@@ -145,16 +153,34 @@ function carregarDemonstracao() {
 }
 // ---------- Carregamento ----------
 async function carregarDados() {
+    if (!sessaoAtiva)
+        return;
+    const sessao = sessaoAtiva;
     try {
         const novasAlas = await api("/api/alas");
-        const dtos = await api("/api/tarefas");
+        if (sessaoAtiva !== sessao)
+            return;
         alas = novasAlas;
-        escala.definirTarefas(dtos.map(TarefaEnfermagem.deDTO));
+        preencherSelectsDeAla();
+        const dtos = await api("/api/tarefas");
+        if (sessaoAtiva !== sessao)
+            return;
+        alas = novasAlas;
+        escala.definirTarefas(dtos.map((dto) => {
+            return TarefaEnfermagem.deDTO({
+                ...dto,
+                prioridade: dto.prioridade,
+                paciente: dto.paciente,
+                responsavel: dto.responsavel,
+                tipo: dto.tipo,
+                data: dto.data,
+            });
+        }));
         modoDemonstracao = false;
     }
     catch {
-        if (!modoDemonstracao)
-            carregarDemonstracao(); // não reinicia os dados de exemplo a cada refresh
+        mostrarMensagemGlobal("API indisponível. Dados não sincronizados; tente novamente.");
+        return;
     }
     porId("aviso-demo").hidden = !modoDemonstracao;
     preencherSelectsDeAla();
@@ -166,11 +192,13 @@ function preencherSelectsDeAla() {
     const formulario = porId("input-ala");
     const selecionada = filtroAtual.alaId === null ? "" : String(filtroAtual.alaId);
     filtro.replaceChildren(new Option("Todos os Setores", ""));
+    const alaFormulario = formulario.value;
     formulario.replaceChildren(new Option("Selecione o setor", ""));
     for (const ala of alas) {
         filtro.append(new Option(ala.nome, String(ala.id)));
         formulario.append(new Option(ala.nome, String(ala.id)));
     }
+    formulario.value = alas.some(a => String(a.id) === alaFormulario) ? alaFormulario : "";
     filtro.value = selecionada;
     mostrarUnidadeEscolhida();
 }
@@ -303,7 +331,6 @@ function renderizar() {
     if (tarefas.length === 0)
         atualizarEstadoVazio();
     atualizarIndicadores();
-    renderizarListaAlertas(agora);
     renderizarVisaoGeral(agora);
     renderizarPacientes(agora);
     renderizarRelatorios(agora);
@@ -422,43 +449,78 @@ function configurarFormulario() {
         const leito = String(dados.get("leito") ?? "").trim();
         const paciente = String(dados.get("paciente") ?? "").trim();
         const descricao = String(dados.get("descricao") ?? "").trim();
-        const horario = String(dados.get("horario_limite") ?? "");
-        const data = String(dados.get("data") ?? "") || dataHoje();
-        const alaId = Number(dados.get("ala_id"));
+        const horario = String(dados.get("horario_limite") ?? "").trim();
+        const data = String(dados.get("data") ?? "").trim() || dataHoje();
+        const alaTexto = String(dados.get("ala_id") ?? "").trim();
+        const alaId = alaTexto ? Number(alaTexto) : NaN;
         const responsavel = String(dados.get("responsavel") ?? "").trim();
-        const prioridade = String(dados.get("prioridade") ?? "normal");
-        const tipo = String(dados.get("tipo") ?? "medicacao");
-        // Campos obrigatórios antes do envio ao POST /api/tarefas
-        if (!leito || !descricao || !horario || !alaId || !responsavel) {
-            erro.textContent = "Preencha leito, setor, horário, diagnóstico/conduta e responsável.";
+        const prioridadeNormalizada = normalizarPrioridade(dados.get("prioridade"));
+        const tipoBruto = String(dados.get("tipo") ?? "medicacao").trim();
+        const tipo = tipoBruto === "sinais" || tipoBruto === "curativo" || tipoBruto === "medicacao"
+            ? tipoBruto
+            : "medicacao";
+        // Validação estrita dos campos obrigatórios e da prioridade antes do POST /api/tarefas
+        const horarioValido = /^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/.test(horario);
+        const alaValida = Number.isInteger(alaId) && alaId > 0;
+        if (!leito || !descricao || !horarioValido || !alaValida || !responsavel || !prioridadeNormalizada) {
+            erro.textContent = !prioridadeNormalizada
+                ? "Selecione uma prioridade válida (Baixa, Normal, Média ou Alta)."
+                : "Preencha leito, setor válido, horário (HH:MM), diagnóstico/conduta, prioridade e responsável.";
             return;
         }
+        const prioridade = prioridadeNormalizada;
         try {
             let nova;
             const extras = { data, paciente, responsavel, prioridade, tipo };
             if (modoDemonstracao) {
-                nova = new TarefaEnfermagem(Date.now(), leito, descricao, horario, false, alaId, extras);
+                nova = new TarefaEnfermagem(Date.now(), leito, descricao, horario.slice(0, 5), false, alaId, extras);
             }
             else {
                 const criada = await api("/api/tarefas", {
                     method: "POST",
                     body: JSON.stringify({
-                        leito, descricao, horario_limite: horario, data, ala_id: alaId, concluida: false,
-                        paciente, responsavel, prioridade, tipo,
+                        leito,
+                        descricao,
+                        horario_limite: horario.slice(0, 5),
+                        concluida: false,
+                        ala_id: alaId,
+                        data,
+                        paciente,
+                        responsavel,
+                        prioridade: ROTULO_PRIORIDADE[prioridade],
+                        tipo,
+                        internacao_id: Number(dados.get("internacao_id")) || null,
                     }),
                 });
-                nova = TarefaEnfermagem.deDTO({ ...criada, ...extras });
+                const idCriado = Number(criada?.id);
+                if (!Number.isSafeInteger(idCriado) || idCriado <= 0)
+                    throw new Error("ID inválido retornado pela API");
+                // Os campos adicionais são persistidos pela API.
+                nova = TarefaEnfermagem.deDTO({
+                    ...criada,
+                    id: idCriado,
+                    leito: criada?.leito ?? leito,
+                    descricao: criada?.descricao ?? descricao,
+                    horario_limite: criada?.horario_limite ?? horario.slice(0, 5),
+                    concluida: Boolean(criada?.concluida ?? false),
+                    ala_id: Number(criada?.ala_id ?? alaId),
+                    ...extras,
+                    ...(criada?.prioridade ? { prioridade: normalizarPrioridade(criada.prioridade) ?? prioridade } : {}),
+                });
             }
             escala.adicionar(nova);
             formulario.reset();
+            if (sessaoAtiva) {
+                porId("input-responsavel").value = `${sessaoAtiva.nome} • ${sessaoAtiva.coren}`;
+            }
             dialogo.close();
             // Se a data do novo registro estiver fora do período em tela, mostra o período certo
             if (data < (filtroAtual.de ?? data) || data > (filtroAtual.ate ?? data))
                 definirPeriodo("hoje");
             renderizar();
         }
-        catch {
-            erro.textContent = "Não foi possível salvar. Verifique a conexão com a API.";
+        catch (e) {
+            erro.textContent = e instanceof Error ? e.message : "Não foi possível salvar no banco de dados.";
         }
     });
 }
@@ -503,7 +565,7 @@ function celula(texto) {
 function renderizarVisaoGeral(agora) {
     const lista = porId("lista-visao");
     const fichas = alas.map((ala) => {
-        const tarefas = escala.todas(filtroAtual.de, filtroAtual.ate).filter((t) => t.alaId === ala.id);
+        const tarefas = escala.todas(filtroAtual.de, filtroAtual.ate).filter((t) => t.alaId === ala.id && !t.encerrada);
         const concluidas = tarefas.filter((t) => t.concluida).length;
         const atrasadas = tarefas.filter((t) => t.estaAtrasada(agora)).length;
         const pct = percentual(concluidas, tarefas.length);
@@ -542,6 +604,31 @@ function renderizarPacientes(agora) {
         const situacao = criar("td");
         situacao.append(criar("span", `status status--${status}`, ROTULO_STATUS[status]));
         tr.append(celula(`LEITO ${t.leito}`), celula(t.paciente || "Paciente não informado"), celula(nomeDaAla(t.alaId)), celula(ROTULO_TIPO[t.tipo]), celula(rotuloHorario(t)), situacao);
+        const desfecho = criar("td");
+        desfecho.append(document.createTextNode(`${t.statusPaciente} • Internação ${t.internacaoId ?? "—"}`));
+        if (!t.encerrada && t.internacaoId && !modoDemonstracao) {
+            for (const resultado of ["Alta por recuperação", "Óbito"]) {
+                const botao = criar("button", "btn-detalhes", resultado);
+                botao.type = "button";
+                botao.addEventListener("click", async () => {
+                    if (!window.confirm(`Registrar ${resultado} na internação ${t.internacaoId} (${t.paciente || t.leito})? Cuidados pendentes não serão concluídos.`))
+                        return;
+                    botao.disabled = true;
+                    try {
+                        await api(`/api/internacoes/${t.internacaoId}/desfecho`, { method: "PATCH", body: JSON.stringify({ status: resultado }) });
+                        await carregarDados();
+                    }
+                    catch {
+                        mostrarMensagemGlobal("Não foi possível registrar o desfecho.");
+                        botao.disabled = false;
+                    }
+                });
+                desfecho.append(botao);
+            }
+        }
+        if (t.encerrada && !t.concluida)
+            situacao.textContent = "Não realizado — internação encerrada";
+        tr.append(desfecho);
         return tr;
     });
     porId("tabela-pacientes").replaceChildren(...linhas);
@@ -564,7 +651,7 @@ function renderizarRelatorios(agora) {
     }));
     const categorias = porId("relatorio-categorias");
     categorias.replaceChildren(...Object.keys(ROTULO_TIPO).map((tipo) => {
-        const tarefas = escala.todas(filtroAtual.de, filtroAtual.ate).filter((t) => t.tipo === tipo);
+        const tarefas = escala.todas(filtroAtual.de, filtroAtual.ate).filter((t) => t.tipo === tipo && !t.encerrada);
         const concluidas = tarefas.filter((t) => t.concluida).length;
         const pct = percentual(concluidas, tarefas.length);
         const linha = criar("div", "linha-barra");
@@ -587,10 +674,7 @@ function agendarAtualizacao() {
         return;
     const segundos = Number(porId("config-intervalo").value) || 30;
     timerRefresh = window.setInterval(() => {
-        if (modoDemonstracao)
-            renderizar();
-        else
-            void carregarDados();
+        void carregarDados();
     }, segundos * 1000);
 }
 function configurarConfiguracoes() {
@@ -626,58 +710,506 @@ function configurarConfiguracoes() {
     porId("busca-paciente").addEventListener("input", () => renderizarPacientes(new Date()));
 }
 function renderizarListaAlertas(agora = new Date()) {
-  const lista = porId("lista-alertas");
-  const vazio = porId("alertas-vazio");
-  const atrasadas = escala
-    .todas(filtroAtual.de, filtroAtual.ate)
-    .filter((t) => !ocultos.has(t.id) && t.estaAtrasada(agora));
-
-  lista.replaceChildren(
-    ...atrasadas.map((t) => {
-      const li = criar("li", "alertas-popover__item");
-      const titulo = criar("strong", undefined, `Leito ${t.leito} • ${t.paciente || "Paciente não informado"}`);
-      const desc = criar("span", undefined, `${t.descricao} (${textoAtraso(t.minutosDeAtraso(agora))} de atraso)`);
-      li.append(titulo, desc);
-      return li;
-    })
-  );
-
-  vazio.hidden = atrasadas.length > 0;
+    const lista = porId("lista-alertas");
+    const vazio = porId("alertas-vazio");
+    const atrasadas = escala
+        .todas(filtroAtual.de, filtroAtual.ate)
+        .filter((t) => t.estaAtrasada(agora));
+    lista.replaceChildren(...atrasadas.map((t) => {
+        const li = criar("li", "alertas-popover__item");
+        const titulo = criar("strong", undefined, `Leito ${t.leito} • ${t.paciente || "Paciente não informado"}`);
+        const desc = criar("span", undefined, `${t.descricao} (${textoAtraso(t.minutosDeAtraso(agora))} de atraso)`);
+        li.append(titulo, desc);
+        return li;
+    }));
+    vazio.hidden = atrasadas.length > 0;
 }
-
 function configurarAlertas() {
-  const botao = porId("btn-alertas");
-  const popover = porId("popover-alertas");
-  const fechar = porId("btn-fechar-alertas");
-
-  const alternar = (forcarEstado) => {
-    const proximoAberto = typeof forcarEstado === "boolean" ? forcarEstado : popover.hidden;
-    popover.hidden = !proximoAberto;
-    botao.setAttribute("aria-expanded", String(proximoAberto));
-    if (proximoAberto) {
-      renderizarListaAlertas(new Date());
-    }
-  };
-
-  botao.addEventListener("click", (e) => {
-    e.stopPropagation();
-    alternar();
-  });
-
-  fechar.addEventListener("click", () => alternar(false));
-
-  document.addEventListener("click", (e) => {
-    if (!popover.hidden && !popover.contains(e.target) && !botao.contains(e.target)) {
-      alternar(false);
-    }
-  });
+    const botao = porId("btn-alertas");
+    const popover = porId("popover-alertas");
+    const fechar = porId("btn-fechar-alertas");
+    const alternar = (forcarEstado) => {
+        const proximoAberto = typeof forcarEstado === "boolean" ? forcarEstado : popover.hidden;
+        popover.hidden = !proximoAberto;
+        botao.setAttribute("aria-expanded", String(proximoAberto));
+        if (proximoAberto) {
+            renderizarListaAlertas(new Date());
+        }
+    };
+    botao.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const popPerfil = document.getElementById("popover-perfil");
+        const btnPerfil = document.getElementById("btn-perfil");
+        if (popPerfil && !popPerfil.hidden) {
+            popPerfil.hidden = true;
+            btnPerfil?.setAttribute("aria-expanded", "false");
+        }
+        alternar();
+    });
+    fechar.addEventListener("click", () => alternar(false));
+    document.addEventListener("click", (e) => {
+        const alvo = e.target;
+        if (!popover.hidden && alvo && !popover.contains(alvo) && !botao.contains(alvo)) {
+            alternar(false);
+        }
+    });
 }
-
+const CHAVE_RESPONSAVEIS = "pontovital-responsaveis-v1";
+const CHAVE_SESSAO = "pontovital-sessao-ativa";
+const RESPONSAVEIS_PADRAO = [];
+let sessaoAtiva = null;
+/** Remove acentos, prefixos de cargo (Enf., Téc. Enf., Dr.) e espaços extras para busca inteligente. */
+function normalizarTextoBusca(valor) {
+    return valor
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .toLowerCase()
+        .replace(/^(enf\.?|enfermeir[oa]\s+|tec\.?\s*enf\.?|tecnic[oa]\s+de\s+enfermagem\s+|dr\.?|dra\.?)/i, "")
+        .replace(/[^a-z0-9\s]/g, " ")
+        .replace(/\s+/g, " ")
+        .trim();
+}
+function apenasDigitos(valor) {
+    return valor.replace(/\D+/g, "");
+}
+function nomeSemCargo(nome) {
+    return nome.replace(/^(Enf\.|Enfermeir[oa]|Téc\.\s*Enf\.|Tec\.\s*Enf\.|Dr\.|Dra\.)\s*/i, "").trim();
+}
+/**
+ * Localiza o responsável pelo login exato, iniciais, número de COREN,
+ * nome completo (com ou sem "Enf." e sem acentos) ou primeiro/último nome.
+ */
+function buscarResponsavelPorEntrada(entrada, lista) {
+    const bruto = entrada.trim();
+    if (!bruto)
+        return undefined;
+    const brutoLower = bruto.toLowerCase();
+    const norm = normalizarTextoBusca(bruto);
+    const digitos = apenasDigitos(bruto);
+    // 1. Correspondência exata prioritária (usuário, sigla, nome completo com/sem cargo ou COREN)
+    const exato = lista.find((r) => {
+        const rNormNome = normalizarTextoBusca(r.nome);
+        const rNormUser = normalizarTextoBusca(r.usuario);
+        const rDigitos = apenasDigitos(r.coren);
+        return (r.usuario.toLowerCase() === brutoLower ||
+            r.sigla.toLowerCase() === brutoLower ||
+            r.nome.toLowerCase() === brutoLower ||
+            nomeSemCargo(r.nome).toLowerCase() === brutoLower ||
+            (norm.length > 0 && (rNormNome === norm || rNormUser === norm)) ||
+            (digitos.length >= 3 && rDigitos === digitos));
+    });
+    if (exato)
+        return exato;
+    // 2. Correspondência por palavras do nome (ex.: "Victor", "Ana Paula", "Mariana", "Barros")
+    if (norm.length >= 2) {
+        const tokensBusca = norm.split(" ");
+        const porTokens = lista.find((r) => {
+            const rNormNome = normalizarTextoBusca(r.nome);
+            const palavrasNome = rNormNome.split(" ");
+            return tokensBusca.every((tk) => palavrasNome.some((p) => p.startsWith(tk)));
+        });
+        if (porTokens)
+            return porTokens;
+        // 3. Substring flexível no nome ou usuário
+        const parcial = lista.find((r) => {
+            const rNormNome = normalizarTextoBusca(r.nome);
+            return rNormNome.includes(norm) || r.usuario.toLowerCase().includes(norm);
+        });
+        if (parcial)
+            return parcial;
+    }
+    // 4. Trecho numérico do COREN
+    if (digitos.length >= 3) {
+        return lista.find((r) => apenasDigitos(r.coren).includes(digitos));
+    }
+    return undefined;
+}
+function gerarUsuarioAutomatico(nome, listaExistente) {
+    const baseLimpa = normalizarTextoBusca(nome).split(" ")[0] || "responsavel";
+    let candidato = baseLimpa;
+    let sufixo = 2;
+    while (listaExistente.some((r) => r.usuario.toLowerCase() === candidato)) {
+        candidato = `${baseLimpa}${sufixo}`;
+        sufixo++;
+    }
+    return candidato;
+}
+function gerarSigla(nome, sugerida = "") {
+    const limpa = sugerida.trim().toUpperCase();
+    if (limpa.length >= 2)
+        return limpa.slice(0, 3);
+    const semCargo = nomeSemCargo(nome);
+    const ignorar = new Set(["de", "da", "do", "dos", "das", "e"]);
+    const partes = semCargo
+        .split(/\s+/)
+        .filter((p) => p.length > 0 && !ignorar.has(p.toLowerCase()));
+    if (partes.length === 0)
+        return "PV";
+    if (partes.length === 1)
+        return partes[0].slice(0, 2).toUpperCase();
+    return (partes[0][0] + partes[partes.length - 1][0]).toUpperCase();
+}
+function formatarCoren(valor) {
+    const limpo = valor.trim();
+    if (!limpo)
+        return "COREN Não informado";
+    return /^coren\b/i.test(limpo) ? limpo : `COREN ${limpo}`;
+}
+function carregarResponsaveis() { return []; }
+function salvarResponsaveis(_lista) { }
+function sincronizarResponsavelNaInterface(resp) {
+    sessaoAtiva = resp;
+    const linhaProfissional = `${resp.nome} • ${resp.coren}`;
+    const linhaCompleta = `${resp.turno} • ${linhaProfissional}`;
+    porId("avatar-sigla").textContent = resp.sigla;
+    porId("btn-perfil").setAttribute("aria-label", `Menu de ${resp.nome} (${resp.sigla})`);
+    porId("perfil-avatar").textContent = resp.sigla;
+    porId("perfil-nome").textContent = resp.nome;
+    porId("perfil-coren").textContent = resp.coren;
+    porId("perfil-select-turno").value = resp.turno;
+    porId("plantao-turno-web").textContent = resp.turno;
+    porId("plantao-resp-web").textContent = linhaProfissional;
+    porId("plantao-turno-mob").textContent = resp.turno;
+    porId("plantao-resp-mob").textContent = linhaProfissional;
+    porId("config-plantao").value = linhaCompleta;
+    const inputResp = porId("input-responsavel");
+    inputResp.defaultValue = linhaProfissional;
+    inputResp.value = linhaProfissional;
+}
+function fecharPopoversTopo() {
+    const popAlertas = porId("popover-alertas");
+    const btnAlertas = porId("btn-alertas");
+    const popPerfil = porId("popover-perfil");
+    const btnPerfil = porId("btn-perfil");
+    popAlertas.hidden = true;
+    btnAlertas.setAttribute("aria-expanded", "false");
+    popPerfil.hidden = true;
+    btnPerfil.setAttribute("aria-expanded", "false");
+}
+function atualizarFeedbackIdentificacao() {
+    const inputUsuario = porId("login-usuario");
+    const btnLimpar = porId("btn-limpar-usuario");
+    const avisoId = porId("login-identificado");
+    const valor = inputUsuario.value.trim();
+    btnLimpar.hidden = valor.length === 0;
+    const lista = carregarResponsaveis();
+    const achado = buscarResponsavelPorEntrada(valor, lista);
+    document.querySelectorAll(".login-chip").forEach((chip) => {
+        chip.classList.toggle("login-chip--ativo", Boolean(achado && chip.dataset.usuario === achado.usuario));
+    });
+    if (!valor) {
+        avisoId.textContent = "";
+        avisoId.classList.remove("login-identificado--aviso");
+        return;
+    }
+    if (achado) {
+        avisoId.textContent = `✓ Perfil reconhecido: ${achado.nome} (${achado.coren})`;
+        avisoId.classList.remove("login-identificado--aviso");
+    }
+    else {
+        avisoId.textContent = "A identificação será validada pelo servidor.";
+        avisoId.classList.remove("login-identificado--aviso");
+    }
+}
+function preencherSugestoesDatalist() {
+    const datalist = porId("sugestoes-responsaveis");
+    const lista = carregarResponsaveis();
+    datalist.replaceChildren(...lista.map((r) => {
+        const opt = document.createElement("option");
+        opt.value = nomeSemCargo(r.nome);
+        opt.label = `${r.nome} • ${r.coren} (usuário: ${r.usuario})`;
+        return opt;
+    }));
+}
+function listaDifereDoPadrao(lista) {
+    if (lista.length !== RESPONSAVEIS_PADRAO.length)
+        return true;
+    const usuariosPadrao = RESPONSAVEIS_PADRAO.map((p) => `${p.usuario}:${p.senha}`).join("|");
+    const usuariosAtuais = lista.map((p) => `${p.usuario}:${p.senha}`).join("|");
+    return usuariosPadrao !== usuariosAtuais;
+}
+function removerResponsavelHabilitado(alvo) {
+    const lista = carregarResponsaveis();
+    const erro = porId("login-erro");
+    porId("btn-redefinir-senha").hidden = true;
+    if (lista.length <= 1) {
+        erro.textContent = "É necessário manter pelo menos 1 responsável habilitado no sistema.";
+        return;
+    }
+    const confirmar = window.confirm(`Deseja remover o responsável "${alvo.nome}" (${alvo.coren}) da lista de acesso?`);
+    if (!confirmar)
+        return;
+    const novaLista = lista.filter((r) => r.usuario.toLowerCase() !== alvo.usuario.toLowerCase());
+    salvarResponsaveis(novaLista);
+    const usuarioInput = porId("login-usuario");
+    const reconhecido = buscarResponsavelPorEntrada(usuarioInput.value, [alvo]);
+    if (reconhecido) {
+        usuarioInput.value = "";
+        porId("login-senha").value = "";
+    }
+    if (sessaoAtiva && sessaoAtiva.usuario.toLowerCase() === alvo.usuario.toLowerCase()) {
+        try {
+            window.sessionStorage.removeItem(CHAVE_SESSAO);
+        }
+        catch {
+            /* ignora */
+        }
+        sessaoAtiva = null;
+        if (novaLista[0])
+            sincronizarResponsavelNaInterface(novaLista[0]);
+    }
+    erro.textContent = "";
+    renderizarChipsResponsaveis();
+    porId("login-identificado").textContent = `✓ Responsável ${nomeSemCargo(alvo.nome)} removido com sucesso.`;
+    porId("login-identificado").classList.remove("login-identificado--aviso");
+}
+function renderizarChipsResponsaveis() {
+    const container = porId("lista-chips-login");
+    const lista = carregarResponsaveis();
+    const usuarioInput = porId("login-usuario");
+    const senhaInput = porId("login-senha");
+    const turnoSelect = porId("login-turno");
+    const atualReconhecido = buscarResponsavelPorEntrada(usuarioInput.value, lista);
+    const btnRestaurar = porId("btn-restaurar-responsaveis");
+    btnRestaurar.hidden = !listaDifereDoPadrao(lista);
+    preencherSugestoesDatalist();
+    container.replaceChildren(...lista.map((r) => {
+        const item = criar("div", "login-chip-item");
+        const btn = criar("button", "login-chip");
+        btn.type = "button";
+        btn.dataset.usuario = r.usuario;
+        if (atualReconhecido && atualReconhecido.usuario === r.usuario) {
+            btn.classList.add("login-chip--ativo");
+        }
+        const sigla = criar("span", "login-chip__sigla", r.sigla);
+        const dados = criar("span", "login-chip__dados");
+        dados.append(criar("strong", undefined, nomeSemCargo(r.nome)), criar("small", undefined, `${r.coren} • @${r.usuario}`));
+        btn.append(sigla, dados);
+        btn.addEventListener("click", () => {
+            usuarioInput.value = nomeSemCargo(r.nome);
+            turnoSelect.value = r.turno;
+            porId("login-erro").textContent = "";
+            porId("btn-redefinir-senha").hidden = true;
+            atualizarFeedbackIdentificacao();
+            senhaInput.focus();
+        });
+        const btnExcluir = criar("button", "login-chip__excluir", "✕");
+        btnExcluir.type = "button";
+        btnExcluir.title = `Remover ${r.nome}`;
+        btnExcluir.setAttribute("aria-label", `Remover responsável ${r.nome}`);
+        btnExcluir.addEventListener("click", (e) => {
+            e.stopPropagation();
+            removerResponsavelHabilitado(r);
+        });
+        item.append(btn, btnExcluir);
+        return item;
+    }));
+    atualizarFeedbackIdentificacao();
+}
+function abrirTelaLogin(modo = "entrar") {
+    fecharPopoversTopo();
+    const telaLogin = porId("tela-login");
+    telaLogin.hidden = false;
+    document.body.classList.add("bloqueado-login");
+    alternarAbaLogin(modo);
+    // Perfis locais desativados.
+}
+function fecharTelaLogin() {
+    const telaLogin = porId("tela-login");
+    telaLogin.hidden = true;
+    document.body.classList.remove("bloqueado-login");
+}
+function alternarAbaLogin(modo) {
+    const entrar = modo === "entrar";
+    const abaEntrar = porId("aba-entrar");
+    const abaCadastrar = porId("aba-cadastrar");
+    const painelEntrar = porId("painel-entrar");
+    const painelCadastrar = porId("painel-cadastrar");
+    abaEntrar.classList.toggle("login-aba--ativa", entrar);
+    abaEntrar.setAttribute("aria-selected", String(entrar));
+    abaCadastrar.classList.toggle("login-aba--ativa", !entrar);
+    abaCadastrar.setAttribute("aria-selected", String(!entrar));
+    painelEntrar.hidden = !entrar;
+    painelCadastrar.hidden = entrar;
+    porId("login-erro").textContent = "";
+    porId("btn-redefinir-senha").hidden = true;
+    porId("cad-erro").textContent = "";
+}
+function autenticarSessao(resp) {
+    try {
+        window.sessionStorage.removeItem(CHAVE_SESSAO);
+    }
+    catch {
+        /* sem sessionStorage */
+    }
+    sincronizarResponsavelNaInterface(resp);
+    fecharTelaLogin();
+    void carregarDados();
+}
+async function encerrarSessao(modo = "entrar") {
+    try {
+        window.sessionStorage.removeItem(CHAVE_SESSAO);
+    }
+    catch {
+        /* ignora */
+    }
+    try {
+        await api("/api/logout", { method: "POST" });
+    }
+    catch {
+        mostrarMensagemGlobal("Não foi possível confirmar a saída no servidor.");
+    }
+    sessaoAtiva = null;
+    escala.definirTarefas([]);
+    alas = [];
+    renderizar();
+    porId("login-senha").value = "";
+    abrirTelaLogin(modo);
+}
+function configurarAutenticacaoEPerfil() {
+    const inputUsuario = porId("login-usuario");
+    const inputSenha = porId("login-senha");
+    const btnLimpar = porId("btn-limpar-usuario");
+    // 1. Abas da tela de login e restauração da lista padrão
+    porId("aba-entrar").addEventListener("click", () => alternarAbaLogin("entrar"));
+    porId("aba-cadastrar").addEventListener("click", () => alternarAbaLogin("cadastrar"));
+    porId("btn-restaurar-responsaveis").addEventListener("click", () => {
+        if (!window.confirm("Restaurar a lista original de responsáveis habilitados (Victor Barros, Ana Paula e Mariana Souza)?")) {
+            return;
+        }
+        try {
+            window.localStorage.removeItem(CHAVE_RESPONSAVEIS);
+        }
+        catch {
+            /* ignora */
+        }
+        inputUsuario.value = "";
+        inputSenha.value = "";
+        porId("login-erro").textContent = "";
+        porId("btn-redefinir-senha").hidden = true;
+        renderizarChipsResponsaveis();
+        porId("login-identificado").textContent = "✓ Lista padrão de responsáveis restaurada (senha: 1234).";
+        porId("login-identificado").classList.remove("login-identificado--aviso");
+    });
+    // 2. Reconhecimento em tempo real ao digitar nome, usuário ou COREN + botão limpar
+    inputUsuario.addEventListener("input", () => {
+        porId("login-erro").textContent = "";
+        porId("btn-redefinir-senha").hidden = true;
+        const encontrado = buscarResponsavelPorEntrada(inputUsuario.value, carregarResponsaveis());
+        if (encontrado) {
+            porId("login-turno").value = encontrado.turno;
+        }
+        atualizarFeedbackIdentificacao();
+    });
+    btnLimpar.addEventListener("click", () => {
+        inputUsuario.value = "";
+        porId("login-erro").textContent = "";
+        porId("btn-redefinir-senha").hidden = true;
+        atualizarFeedbackIdentificacao();
+        inputUsuario.focus();
+    });
+    // 3. Botão Mostrar / Ocultar senha
+    const btnVerSenha = porId("btn-ver-senha");
+    btnVerSenha.addEventListener("click", () => {
+        const visivel = inputSenha.type === "text";
+        inputSenha.type = visivel ? "password" : "text";
+        btnVerSenha.textContent = visivel ? "Mostrar" : "Ocultar";
+        btnVerSenha.setAttribute("aria-pressed", String(!visivel));
+    });
+    // Login validado exclusivamente pelo servidor; cadastro administrativo fora da interface.
+    porId("painel-entrar").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        try {
+            const p = await api("/api/login", { method: "POST", body: JSON.stringify({ usuario: inputUsuario.value.trim(), senha: inputSenha.value }) });
+            inputSenha.value = "";
+            autenticarSessao({ usuario: p.usuario || p.email, senha: "", nome: p.nome, coren: p.coren, sigla: p.sigla || gerarSigla(p.nome, ""), turno: porId("login-turno").value });
+        }
+        catch {
+            porId("login-erro").textContent = "Credenciais inválidas ou serviço indisponível.";
+        }
+    });
+    const cad = porId("painel-cadastrar");
+    const campo = (id) => porId(id).value.trim();
+    porId("cad-nome").addEventListener("input", () => { porId("cad-sigla").value = gerarSigla(campo("cad-nome")); });
+    cad.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const botao = cad.querySelector('button[type="submit"]');
+        if (botao.disabled)
+            return;
+        botao.disabled = true;
+        porId("cad-erro").textContent = "";
+        try {
+            const turno = campo("cad-turno");
+            const p = await api("/api/cadastro", { method: "POST", body: JSON.stringify({ nome: campo("cad-nome"), coren: campo("cad-coren"), email: campo("cad-email"), usuario: campo("cad-usuario"), sigla: gerarSigla(campo("cad-nome"), campo("cad-sigla")), senha: porId("cad-senha").value, turno, categoria: campo("cad-categoria") }) });
+            cad.reset();
+            autenticarSessao({ usuario: p.usuario || p.email, senha: "", nome: p.nome, coren: p.coren, sigla: p.sigla, turno });
+        }
+        catch (e) {
+            porId("cad-erro").textContent = e instanceof Error ? e.message : "Falha no cadastro.";
+        }
+        finally {
+            botao.disabled = false;
+        }
+    });
+    // 6. Botão "VB" (Menu de Perfil no topo direito)
+    const btnPerfil = porId("btn-perfil");
+    const popPerfil = porId("popover-perfil");
+    btnPerfil.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const vaiAbrir = popPerfil.hidden;
+        fecharPopoversTopo();
+        popPerfil.hidden = !vaiAbrir;
+        btnPerfil.setAttribute("aria-expanded", String(vaiAbrir));
+    });
+    porId("perfil-select-turno").addEventListener("change", (e) => {
+        if (!sessaoAtiva)
+            return;
+        const novoTurno = e.target.value;
+        const atualizado = { ...sessaoAtiva, turno: novoTurno };
+        autenticarSessao(atualizado);
+    });
+    porId("btn-perfil-config").addEventListener("click", () => {
+        fecharPopoversTopo();
+        window.location.hash = "#configuracoes";
+    });
+    porId("btn-perfil-trocar").addEventListener("click", () => {
+        inputUsuario.value = "";
+        encerrarSessao("entrar");
+    });
+    porId("btn-perfil-sair").addEventListener("click", () => {
+        inputUsuario.value = "";
+        encerrarSessao("entrar");
+    });
+    porId("btn-sair-mobile").addEventListener("click", () => {
+        inputUsuario.value = "";
+        encerrarSessao("entrar");
+    });
+    document.addEventListener("click", (e) => {
+        const alvo = e.target;
+        if (!popPerfil.hidden && alvo && !popPerfil.contains(alvo) && !btnPerfil.contains(alvo)) {
+            popPerfil.hidden = true;
+            btnPerfil.setAttribute("aria-expanded", "false");
+        }
+    });
+    document.addEventListener("keydown", (e) => {
+        if (e.key === "Escape") {
+            fecharPopoversTopo();
+        }
+    });
+    try {
+        localStorage.removeItem(CHAVE_RESPONSAVEIS);
+        sessionStorage.removeItem(CHAVE_SESSAO);
+    }
+    catch { }
+    abrirTelaLogin("entrar");
+    void api("/api/sessao").then(p => autenticarSessao({ usuario: p.usuario || p.email, senha: "", nome: p.nome, coren: p.coren, sigla: p.sigla || gerarSigla(p.nome, ""), turno: p.turno_padrao || porId("login-turno").value })).catch(() => { });
+}
 // ---------- Início ----------
 configurarFiltros();
 configurarFormulario();
 configurarConfiguracoes();
 configurarAlertas();
+configurarAutenticacaoEPerfil();
 window.addEventListener("hashchange", mostrarTela);
 mostrarTela();
 void carregarDados();

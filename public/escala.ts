@@ -3,7 +3,7 @@
 // Classes: TarefaEnfermagem e EscalaPlantao
 // =====================================================================
 
-type Prioridade = "normal" | "alta" | "critica";
+type Prioridade = "baixa" | "normal" | "media" | "alta";
 type TipoCuidado = "medicacao" | "curativo" | "sinais";
 type StatusTarefa = "concluida" | "atrasada" | "no-prazo";
 type FiltroStatus =
@@ -17,6 +17,8 @@ type FiltroStatus =
 
 /** Formato que a API (Express/PostgreSQL) devolve para cada tarefa. */
 interface TarefaDTO {
+  internacao_id?: number;
+  status_paciente?: string;
   id: number;
   leito: string;
   descricao: string;
@@ -60,6 +62,8 @@ interface ResumoPlantao {
 }
 
 interface ExtrasTarefa {
+  internacao_id?: number;
+  status_paciente?: string;
   data?: string;
   paciente?: string;
   responsavel?: string;
@@ -68,7 +72,7 @@ interface ExtrasTarefa {
   finalizadoEm?: string; // "HH:MM"
 }
 
-const PRIORIDADES_VALIDAS: readonly Prioridade[] = ["normal", "alta", "critica"];
+const PRIORIDADES_VALIDAS: readonly Prioridade[] = ["baixa", "normal", "media", "alta"];
 
 function ehPrioridadeValida(valor: string): valor is Prioridade {
   return (PRIORIDADES_VALIDAS as readonly string[]).includes(valor);
@@ -81,8 +85,7 @@ function normalizarPrioridade(valor: unknown): Prioridade | null {
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
     .toLowerCase();
-  if (limpo === "media" || limpo === "baixa") return "normal";
-  if (limpo === "urgente") return "critica";
+  if (limpo === "urgente" || limpo === "critica") return "alta";
   return ehPrioridadeValida(limpo) ? limpo : null;
 }
 
@@ -108,6 +111,9 @@ function horaAtual(agora: Date): string {
 }
 
 class TarefaEnfermagem {
+  public internacaoId?: number;
+  public statusPaciente: string;
+  get encerrada(): boolean { return ["Alta Concluida", "Alta por recuperação", "Óbito"].includes(this.statusPaciente); }
   public data: string;
   public paciente: string;
   public responsavel: string;
@@ -124,6 +130,8 @@ class TarefaEnfermagem {
     public alaId: number,
     extras: ExtrasTarefa = {}
   ) {
+    this.internacaoId = extras.internacao_id;
+    this.statusPaciente = extras.status_paciente ?? "Internado";
     this.data = extras.data ?? dataHoje();
     this.paciente = extras.paciente ?? "";
     this.responsavel = extras.responsavel ?? "";
@@ -148,7 +156,7 @@ class TarefaEnfermagem {
       dto.horario_limite,
       dto.concluida,
       dto.ala_id,
-      { data: dto.data ? dto.data.slice(0, 10) : undefined, paciente: dto.paciente, responsavel: dto.responsavel, prioridade: normalizarPrioridade(dto.prioridade) ?? "normal", tipo: dto.tipo }
+      { internacao_id: dto.internacao_id, status_paciente: dto.status_paciente, data: dto.data ? dto.data.slice(0, 10) : undefined, paciente: dto.paciente, responsavel: dto.responsavel, prioridade: normalizarPrioridade(dto.prioridade) ?? "normal", tipo: dto.tipo }
     );
   }
 
@@ -166,7 +174,7 @@ class TarefaEnfermagem {
 
   /** RF03: true se o horário limite já passou e a tarefa não foi concluída. */
   estaAtrasada(agora: Date = new Date()): boolean {
-    if (this.concluida) return false;
+    if (this.concluida || this.encerrada) return false;
     return agora.getTime() > this.limite(agora).getTime();
   }
 
@@ -224,14 +232,14 @@ class EscalaPlantao {
         case "medicacao": statusOk = t.tipo === "medicacao"; break;
         case "sinais": statusOk = t.tipo === "sinais"; break;
       }
-      return alaOk && periodoOk && statusOk;
+      return !t.encerrada && alaOk && periodoOk && statusOk;
     });
   }
 
   /** Tarefas que entram nos indicadores (unidade + período, sem as fechadas no "✕"). */
   private escopo(e: EscopoEscala): TarefaEnfermagem[] {
     return this.todas(e.de, e.ate).filter(
-      (t) => (e.alaId === null || t.alaId === e.alaId) && !(e.excluir?.has(t.id) ?? false)
+      (t) => !t.encerrada && (e.alaId === null || t.alaId === e.alaId) && !(e.excluir?.has(t.id) ?? false)
     );
   }
 

@@ -4,7 +4,7 @@
 // =====================================================================
 
 /** Endereço da API Express. Troque se o backend usar outra porta. */
-const API_BASE = "http://localhost:3000";
+const API_BASE = window.location.origin;
 
 /** Se a API não responder, a tela usa dados de exemplo (modo demonstração). */
 let modoDemonstracao = false;
@@ -36,7 +36,8 @@ const ROTULO_TIPO: Record<TipoCuidado, string> = {
 const ROTULO_PRIORIDADE: Record<Prioridade, string> = {
   normal: "Normal",
   alta: "Alta",
-  critica: "Crítica",
+  baixa: "Baixa",
+  media: "Média",
 };
 const ROTULO_STATUS_ASSISTENCIAL: Record<StatusTarefa, string> = {
   atrasada: "ATRASADO",
@@ -108,8 +109,12 @@ async function api<T>(caminho: string, opcoes?: RequestInit): Promise<T> {
     headers: { "Content-Type": "application/json" },
     ...opcoes,
   });
+  if (resposta.status === 401 && caminho !== "/api/login" && caminho !== "/api/sessao") {
+    sessaoAtiva = null; escala.definirTarefas([]); alas = []; abrirTelaLogin("entrar");
+  }
   if (!resposta.ok) {
-    throw new Error(`Erro ${resposta.status} em ${caminho}`);
+    const detalhe = await resposta.json().catch(() => ({}));
+    throw new Error(detalhe.erro || detalhe.mensagem || `Erro ${resposta.status} em ${caminho}`);
   }
   return (await resposta.json()) as T;
 }
@@ -149,7 +154,7 @@ function carregarDemonstracao(): void {
   if (cenarioAtraso) {
     escala.definirTarefas([
       new TarefaEnfermagem(1, "101", "Administrar Vancomicina 1g EV (Bomba de Infusão)", horaDeslocada(-15), false, 1,
-        { paciente: "Carlos Eduardo Mendes", responsavel: resp, prioridade: "critica", tipo: "medicacao" }),
+        { paciente: "Carlos Eduardo Mendes", responsavel: resp, prioridade: "alta", tipo: "medicacao" }),
       new TarefaEnfermagem(2, "102", "Monitorização hemodinâmica e aferição de sinais vitais", horaDeslocada(-25), false, 1,
         { paciente: "Roberto Almeida Prado", responsavel: resp, prioridade: "alta", tipo: "sinais" }),
       new TarefaEnfermagem(3, "103", "Curativo oclusivo", horaDeslocada(45), false, 2,
@@ -171,50 +176,35 @@ function carregarDemonstracao(): void {
 }
 
 // ---------- Carregamento ----------
-const CHAVE_EXTRAS_TAREFAS = "pontovital-extras-tarefas-v1";
-
-function lerExtrasPersistidos(): Record<string, ExtrasTarefa> {
-  try {
-    const bruto = window.localStorage.getItem(CHAVE_EXTRAS_TAREFAS);
-    return bruto ? (JSON.parse(bruto) as Record<string, ExtrasTarefa>) : {};
-  } catch {
-    return {};
-  }
-}
-
-function salvarExtraPersistido(id: number, extras: ExtrasTarefa): void {
-  try {
-    const mapa = lerExtrasPersistidos();
-    mapa[String(id)] = extras;
-    window.localStorage.setItem(CHAVE_EXTRAS_TAREFAS, JSON.stringify(mapa));
-  } catch {
-    /* sem localStorage */
-  }
-}
-
 async function carregarDados(): Promise<void> {
+  if (!sessaoAtiva) return;
+  const sessao = sessaoAtiva;
   try {
     const novasAlas = await api<Ala[]>("/api/alas");
+    if (sessaoAtiva !== sessao) return;
+    alas = novasAlas;
+    preencherSelectsDeAla();
     const dtos = await api<TarefaDTO[]>("/api/tarefas");
-    const cacheExtras = lerExtrasPersistidos();
+
+    if (sessaoAtiva !== sessao) return;
     alas = novasAlas;
     escala.definirTarefas(
       dtos.map((dto) => {
-        const salvo = cacheExtras[String(dto.id)] ?? {};
+
         return TarefaEnfermagem.deDTO({
-          ...salvo,
           ...dto,
-          prioridade: dto.prioridade ?? salvo.prioridade,
-          paciente: dto.paciente ?? salvo.paciente,
-          responsavel: dto.responsavel ?? salvo.responsavel,
-          tipo: dto.tipo ?? salvo.tipo,
-          data: dto.data ?? salvo.data,
+          prioridade: dto.prioridade,
+          paciente: dto.paciente,
+          responsavel: dto.responsavel,
+          tipo: dto.tipo,
+          data: dto.data,
         });
       })
     );
     modoDemonstracao = false;
   } catch {
-    if (!modoDemonstracao) carregarDemonstracao(); // não reinicia os dados de exemplo a cada refresh
+    mostrarMensagemGlobal("API indisponível. Dados não sincronizados; tente novamente.");
+    return;
   }
   porId<HTMLElement>("aviso-demo").hidden = !modoDemonstracao;
   preencherSelectsDeAla();
@@ -228,11 +218,13 @@ function preencherSelectsDeAla(): void {
   const selecionada = filtroAtual.alaId === null ? "" : String(filtroAtual.alaId);
 
   filtro.replaceChildren(new Option("Todos os Setores", ""));
+  const alaFormulario = formulario.value;
   formulario.replaceChildren(new Option("Selecione o setor", ""));
   for (const ala of alas) {
     filtro.append(new Option(ala.nome, String(ala.id)));
     formulario.append(new Option(ala.nome, String(ala.id)));
   }
+  formulario.value = alas.some(a => String(a.id) === alaFormulario) ? alaFormulario : "";
   filtro.value = selecionada;
   mostrarUnidadeEscolhida();
 }
@@ -521,7 +513,7 @@ function configurarFormulario(): void {
     const alaValida = Number.isInteger(alaId) && alaId > 0;
     if (!leito || !descricao || !horarioValido || !alaValida || !responsavel || !prioridadeNormalizada) {
       erro.textContent = !prioridadeNormalizada
-        ? "Selecione uma prioridade válida (Normal, Alta ou Crítica)."
+        ? "Selecione uma prioridade válida (Baixa, Normal, Média ou Alta)."
         : "Preencha leito, setor válido, horário (HH:MM), diagnóstico/conduta, prioridade e responsável.";
       return;
     }
@@ -545,13 +537,16 @@ function configurarFormulario(): void {
             data,
             paciente,
             responsavel,
-            prioridade,
+            prioridade: ROTULO_PRIORIDADE[prioridade],
             tipo,
+            internacao_id: Number(dados.get("internacao_id")) || null,
           }),
         });
-        const idCriado = Number(criada?.id) || Date.now();
-        salvarExtraPersistido(idCriado, extras);
+        const idCriado = Number(criada?.id);
+        if (!Number.isSafeInteger(idCriado) || idCriado <= 0) throw new Error("ID inválido retornado pela API");
+        // Os campos adicionais são persistidos pela API.
         nova = TarefaEnfermagem.deDTO({
+          ...criada,
           id: idCriado,
           leito: criada?.leito ?? leito,
           descricao: criada?.descricao ?? descricao,
@@ -571,8 +566,8 @@ function configurarFormulario(): void {
       // Se a data do novo registro estiver fora do período em tela, mostra o período certo
       if (data < (filtroAtual.de ?? data) || data > (filtroAtual.ate ?? data)) definirPeriodo("hoje");
       renderizar();
-    } catch {
-      erro.textContent = "Não foi possível salvar no banco de dados. Verifique a conexão com a API.";
+    } catch (e) {
+      erro.textContent = e instanceof Error ? e.message : "Não foi possível salvar no banco de dados.";
     }
   });
 }
@@ -626,7 +621,7 @@ function celula(texto: string): HTMLTableCellElement {
 function renderizarVisaoGeral(agora: Date): void {
   const lista = porId<HTMLElement>("lista-visao");
   const fichas = alas.map((ala) => {
-    const tarefas = escala.todas(filtroAtual.de, filtroAtual.ate).filter((t) => t.alaId === ala.id);
+    const tarefas = escala.todas(filtroAtual.de, filtroAtual.ate).filter((t) => t.alaId === ala.id && !t.encerrada);
     const concluidas = tarefas.filter((t) => t.concluida).length;
     const atrasadas = tarefas.filter((t) => t.estaAtrasada(agora)).length;
     const pct = percentual(concluidas, tarefas.length);
@@ -674,6 +669,23 @@ function renderizarPacientes(agora: Date): void {
         celula(rotuloHorario(t)),
         situacao
       );
+      const desfecho = criar("td");
+      desfecho.append(document.createTextNode(`${t.statusPaciente} • Internação ${t.internacaoId ?? "—"}`));
+      if (!t.encerrada && t.internacaoId && !modoDemonstracao) {
+        for (const resultado of ["Alta por recuperação", "Óbito"]) {
+          const botao = criar("button", "btn-detalhes", resultado);
+          botao.type = "button";
+          botao.addEventListener("click", async () => {
+            if (!window.confirm(`Registrar ${resultado} na internação ${t.internacaoId} (${t.paciente || t.leito})? Cuidados pendentes não serão concluídos.`)) return;
+            botao.disabled = true;
+            try { await api(`/api/internacoes/${t.internacaoId}/desfecho`, {method:"PATCH",body:JSON.stringify({status:resultado})}); await carregarDados(); }
+            catch { mostrarMensagemGlobal("Não foi possível registrar o desfecho."); botao.disabled = false; }
+          });
+          desfecho.append(botao);
+        }
+      }
+      if (t.encerrada && !t.concluida) situacao.textContent = "Não realizado — internação encerrada";
+      tr.append(desfecho);
       return tr;
     });
   porId("tabela-pacientes").replaceChildren(...linhas);
@@ -701,7 +713,7 @@ function renderizarRelatorios(agora: Date): void {
   const categorias = porId<HTMLElement>("relatorio-categorias");
   categorias.replaceChildren(
     ...(Object.keys(ROTULO_TIPO) as TipoCuidado[]).map((tipo) => {
-      const tarefas = escala.todas(filtroAtual.de, filtroAtual.ate).filter((t) => t.tipo === tipo);
+      const tarefas = escala.todas(filtroAtual.de, filtroAtual.ate).filter((t) => t.tipo === tipo && !t.encerrada);
       const concluidas = tarefas.filter((t) => t.concluida).length;
       const pct = percentual(concluidas, tarefas.length);
       const linha = criar("div", "linha-barra");
@@ -735,8 +747,7 @@ function agendarAtualizacao(): void {
   if (!porId<HTMLInputElement>("config-auto").checked) return;
   const segundos = Number(porId<HTMLSelectElement>("config-intervalo").value) || 30;
   timerRefresh = window.setInterval(() => {
-    if (modoDemonstracao) renderizar();
-    else void carregarDados();
+    void carregarDados();
   }, segundos * 1000);
 }
 
@@ -844,32 +855,7 @@ interface ResponsavelSistema {
 const CHAVE_RESPONSAVEIS = "pontovital-responsaveis-v1";
 const CHAVE_SESSAO = "pontovital-sessao-ativa";
 
-const RESPONSAVEIS_PADRAO: ResponsavelSistema[] = [
-  {
-    usuario: "vb",
-    senha: "1234",
-    nome: "Enf. Victor Barros",
-    coren: "COREN 398.412",
-    sigla: "VB",
-    turno: "Plantão Diurno (07:00 - 19:00)",
-  },
-  {
-    usuario: "ana",
-    senha: "1234",
-    nome: "Enf. Ana Paula Ribeiro",
-    coren: "COREN 412.890",
-    sigla: "AP",
-    turno: "Plantão Diurno (07:00 - 19:00)",
-  },
-  {
-    usuario: "mariana",
-    senha: "1234",
-    nome: "Téc. Enf. Mariana Souza",
-    coren: "COREN 625.104",
-    sigla: "MS",
-    turno: "Plantão Noturno (19:00 - 07:00)",
-  },
-];
+const RESPONSAVEIS_PADRAO: ResponsavelSistema[] = [];
 
 let sessaoAtiva: ResponsavelSistema | null = null;
 
@@ -977,26 +963,8 @@ function formatarCoren(valor: string): string {
   return /^coren\b/i.test(limpo) ? limpo : `COREN ${limpo}`;
 }
 
-function carregarResponsaveis(): ResponsavelSistema[] {
-  try {
-    const salvo = window.localStorage.getItem(CHAVE_RESPONSAVEIS);
-    if (salvo) {
-      const lista = JSON.parse(salvo) as ResponsavelSistema[];
-      if (Array.isArray(lista) && lista.length > 0) return lista;
-    }
-  } catch {
-    /* fallback para lista padrão */
-  }
-  return [...RESPONSAVEIS_PADRAO];
-}
-
-function salvarResponsaveis(lista: ResponsavelSistema[]): void {
-  try {
-    window.localStorage.setItem(CHAVE_RESPONSAVEIS, JSON.stringify(lista));
-  } catch {
-    /* sem localStorage disponível */
-  }
-}
+function carregarResponsaveis(): ResponsavelSistema[] { return []; }
+function salvarResponsaveis(_lista: ResponsavelSistema[]): void { /* cadastro administrativo */ }
 
 function sincronizarResponsavelNaInterface(resp: ResponsavelSistema): void {
   sessaoAtiva = resp;
@@ -1058,8 +1026,8 @@ function atualizarFeedbackIdentificacao(): void {
     avisoId.textContent = `✓ Perfil reconhecido: ${achado.nome} (${achado.coren})`;
     avisoId.classList.remove("login-identificado--aviso");
   } else {
-    avisoId.textContent = "Nenhum perfil encontrado com esse nome — você pode cadastrá-lo na aba ao lado.";
-    avisoId.classList.add("login-identificado--aviso");
+    avisoId.textContent = "A identificação será validada pelo servidor.";
+    avisoId.classList.remove("login-identificado--aviso");
   }
 }
 
@@ -1187,7 +1155,7 @@ function abrirTelaLogin(modo: "entrar" | "cadastrar" = "entrar"): void {
   telaLogin.hidden = false;
   document.body.classList.add("bloqueado-login");
   alternarAbaLogin(modo);
-  renderizarChipsResponsaveis();
+  // Perfis locais desativados.
 }
 
 function fecharTelaLogin(): void {
@@ -1217,21 +1185,23 @@ function alternarAbaLogin(modo: "entrar" | "cadastrar"): void {
 
 function autenticarSessao(resp: ResponsavelSistema): void {
   try {
-    window.sessionStorage.setItem(CHAVE_SESSAO, JSON.stringify(resp));
+    window.sessionStorage.removeItem(CHAVE_SESSAO);
   } catch {
     /* sem sessionStorage */
   }
   sincronizarResponsavelNaInterface(resp);
   fecharTelaLogin();
+  void carregarDados();
 }
 
-function encerrarSessao(modo: "entrar" | "cadastrar" = "entrar"): void {
+async function encerrarSessao(modo: "entrar" | "cadastrar" = "entrar"): Promise<void> {
   try {
     window.sessionStorage.removeItem(CHAVE_SESSAO);
   } catch {
     /* ignora */
   }
-  sessaoAtiva = null;
+  try { await api("/api/logout", {method:"POST"}); } catch { mostrarMensagemGlobal("Não foi possível confirmar a saída no servidor."); }
+  sessaoAtiva = null; escala.definirTarefas([]); alas = []; renderizar();
   porId<HTMLInputElement>("login-senha").value = "";
   abrirTelaLogin(modo);
 }
@@ -1290,93 +1260,28 @@ function configurarAutenticacaoEPerfil(): void {
     btnVerSenha.setAttribute("aria-pressed", String(!visivel));
   });
 
-  // 4. Submissão de Login (aceita nome completo, primeiro nome, sem acento, usuário, sigla ou COREN)
-  porId<HTMLFormElement>("painel-entrar").addEventListener("submit", (e) => {
+  // Login validado exclusivamente pelo servidor; cadastro administrativo fora da interface.
+  porId<HTMLFormElement>("painel-entrar").addEventListener("submit", async (e) => {
     e.preventDefault();
-    const termoBruto = inputUsuario.value.trim();
-    const senha = inputSenha.value.trim();
-    const turnoEscolhido = porId<HTMLSelectElement>("login-turno").value;
-    const erro = porId("login-erro");
-
-    if (!termoBruto || !senha) {
-      erro.textContent = "Informe o nome/usuário do responsável e a senha de segurança.";
-      return;
-    }
-
-    const lista = carregarResponsaveis();
-    const encontrado = buscarResponsavelPorEntrada(termoBruto, lista);
-
-    if (!encontrado) {
-      erro.textContent = "Responsável não encontrado. Selecione um perfil abaixo ou cadastre na aba '+ Cadastrar Responsável'.";
-      return;
-    }
-
-    const btnRedefinir = porId("btn-redefinir-senha");
-    if (encontrado.senha !== senha) {
-      erro.textContent = `Senha incorreta para ${encontrado.nome}.`;
-      btnRedefinir.hidden = false;
-      btnRedefinir.onclick = () => {
-        const atualizados = carregarResponsaveis().map((r) =>
-          r.usuario === encontrado.usuario ? { ...r, senha: "1234" } : r
-        );
-        salvarResponsaveis(atualizados);
-        inputSenha.value = "1234";
-        btnRedefinir.hidden = true;
-        erro.textContent = "";
-        porId("login-identificado").textContent = `✓ Senha de ${encontrado.nome} redefinida para 1234! Clique em Acessar.`;
-      };
-      return;
-    }
-
-    btnRedefinir.hidden = true;
-    erro.textContent = "";
-    autenticarSessao({ ...encontrado, turno: turnoEscolhido });
+    try {
+      const p = await api<{nome:string;coren:string;email:string;usuario?:string;sigla?:string;turno_padrao?:string}>("/api/login", {method:"POST",body:JSON.stringify({usuario:inputUsuario.value.trim(),senha:inputSenha.value})});
+      inputSenha.value = "";
+      autenticarSessao({usuario:p.usuario||p.email,senha:"",nome:p.nome,coren:p.coren,sigla:p.sigla||gerarSigla(p.nome,""),turno:porId<HTMLSelectElement>("login-turno").value});
+    } catch { porId("login-erro").textContent = "Credenciais inválidas ou serviço indisponível."; }
   });
-
-  // 5. Cadastro de Novo Responsável (usuário opcional: gera automaticamente pelo primeiro nome se vazio)
-  const cadNome = porId<HTMLInputElement>("cad-nome");
-  const cadUsuario = porId<HTMLInputElement>("cad-usuario");
-  cadNome.addEventListener("blur", () => {
-    if (!cadUsuario.value.trim() && cadNome.value.trim()) {
-      cadUsuario.value = gerarUsuarioAutomatico(cadNome.value, carregarResponsaveis());
-    }
-  });
-
-  porId<HTMLFormElement>("painel-cadastrar").addEventListener("submit", (e) => {
+  const cad = porId<HTMLFormElement>("painel-cadastrar");
+  const campo = (id:string) => porId<HTMLInputElement>(id).value.trim();
+  porId("cad-nome").addEventListener("input", () => {porId<HTMLInputElement>("cad-sigla").value=gerarSigla(campo("cad-nome"));});
+  cad.addEventListener("submit", async e => {
     e.preventDefault();
-    const nomeDigitado = cadNome.value.trim();
-    const corenDigitado = porId<HTMLInputElement>("cad-coren").value.trim();
-    const siglaDigitada = porId<HTMLInputElement>("cad-sigla").value.trim();
-    const lista = carregarResponsaveis();
-    const usuarioFinal = (cadUsuario.value.trim().toLowerCase().replace(/\s+/g, ".") || gerarUsuarioAutomatico(nomeDigitado, lista));
-    const senha = porId<HTMLInputElement>("cad-senha").value.trim();
-    const turno = porId<HTMLSelectElement>("cad-turno").value;
-    const erro = porId("cad-erro");
-
-    if (!nomeDigitado || !corenDigitado || senha.length < 4) {
-      erro.textContent = "Informe o nome completo, o registro COREN e uma senha com pelo menos 4 caracteres.";
-      return;
-    }
-
-    if (lista.some((r) => r.usuario.toLowerCase() === usuarioFinal)) {
-      erro.textContent = `O usuário '${usuarioFinal}' já está em uso. Informe outro identificador no campo Usuário.`;
-      return;
-    }
-
-    const novo: ResponsavelSistema = {
-      usuario: usuarioFinal,
-      senha,
-      nome: nomeDigitado,
-      coren: formatarCoren(corenDigitado),
-      sigla: gerarSigla(nomeDigitado, siglaDigitada),
-      turno,
-    };
-
-    lista.push(novo);
-    salvarResponsaveis(lista);
-    porId<HTMLFormElement>("painel-cadastrar").reset();
-    erro.textContent = "";
-    autenticarSessao(novo);
+    const botao = cad.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+    if(botao.disabled) return;
+    botao.disabled=true; porId("cad-erro").textContent="";
+    try {
+      const turno=campo("cad-turno");
+      const p=await api<{nome:string;coren:string;email:string;sigla:string;usuario:string|null}>("/api/cadastro",{method:"POST",body:JSON.stringify({nome:campo("cad-nome"),coren:campo("cad-coren"),email:campo("cad-email"),usuario:campo("cad-usuario"),sigla:gerarSigla(campo("cad-nome"),campo("cad-sigla")),senha:porId<HTMLInputElement>("cad-senha").value,turno,categoria:campo("cad-categoria")})});
+      cad.reset(); autenticarSessao({usuario:p.usuario||p.email,senha:"",nome:p.nome,coren:p.coren,sigla:p.sigla,turno});
+    } catch(e) {porId("cad-erro").textContent=e instanceof Error?e.message:"Falha no cadastro.";} finally {botao.disabled=false;}
   });
 
   // 6. Botão "VB" (Menu de Perfil no topo direito)
@@ -1432,28 +1337,10 @@ function configurarAutenticacaoEPerfil(): void {
     }
   });
 
-  // 7. Verificar sessão autenticada na aba atual
-  try {
-    const salva = window.sessionStorage.getItem(CHAVE_SESSAO);
-    if (salva) {
-      const resp = JSON.parse(salva) as ResponsavelSistema;
-      if (resp && resp.nome && resp.sigla) {
-        sincronizarResponsavelNaInterface(resp);
-        fecharTelaLogin();
-        return;
-      }
-    }
-  } catch {
-    /* segue para tela de login */
-  }
-
-  // Campo de responsável inicia limpo e pronto para digitar qualquer nome ou clicar em um perfil
-  const inicial = carregarResponsaveis()[0];
-  if (inicial) {
-    sincronizarResponsavelNaInterface(inicial);
-  }
-  inputUsuario.value = "";
+  try { localStorage.removeItem(CHAVE_RESPONSAVEIS); sessionStorage.removeItem(CHAVE_SESSAO); } catch {}
   abrirTelaLogin("entrar");
+  void api<{nome:string;coren:string;email:string;usuario?:string;sigla?:string;turno_padrao?:string}>("/api/sessao").then(p => autenticarSessao({usuario:p.usuario||p.email,senha:"",nome:p.nome,coren:p.coren,sigla:p.sigla||gerarSigla(p.nome,""),turno:p.turno_padrao||porId<HTMLSelectElement>("login-turno").value})).catch(()=>{});
+
 }
 
 // ---------- Início ----------

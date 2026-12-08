@@ -3,8 +3,7 @@
 // MODELAGEM ORIENTADA A OBJETOS (briefing, seção 2)
 // Classes: TarefaEnfermagem e EscalaPlantao
 // =====================================================================
-Object.defineProperty(exports, "__esModule", { value: true });
-const PRIORIDADES_VALIDAS = ["normal", "alta", "critica"];
+const PRIORIDADES_VALIDAS = ["baixa", "normal", "media", "alta"];
 function ehPrioridadeValida(valor) {
     return PRIORIDADES_VALIDAS.includes(valor);
 }
@@ -15,10 +14,8 @@ function normalizarPrioridade(valor) {
         .normalize("NFD")
         .replace(/[\u0300-\u036f]/g, "")
         .toLowerCase();
-    if (limpo === "media" || limpo === "baixa")
-        return "normal";
-    if (limpo === "urgente")
-        return "critica";
+    if (limpo === "urgente" || limpo === "critica")
+        return "alta";
     return ehPrioridadeValida(limpo) ? limpo : null;
 }
 /** Data local no formato AAAA-MM-DD. */
@@ -43,6 +40,9 @@ class TarefaEnfermagem {
     horarioLimite;
     concluida;
     alaId;
+    internacaoId;
+    statusPaciente;
+    get encerrada() { return ["Alta Concluida", "Alta por recuperação", "Óbito"].includes(this.statusPaciente); }
     data;
     paciente;
     responsavel;
@@ -56,6 +56,8 @@ class TarefaEnfermagem {
         this.horarioLimite = horarioLimite;
         this.concluida = concluida;
         this.alaId = alaId;
+        this.internacaoId = extras.internacao_id;
+        this.statusPaciente = extras.status_paciente ?? "Internado";
         this.data = extras.data ?? dataHoje();
         this.paciente = extras.paciente ?? "";
         this.responsavel = extras.responsavel ?? "";
@@ -73,7 +75,7 @@ class TarefaEnfermagem {
     }
     /** Converte o JSON da API em um objeto da classe. */
     static deDTO(dto) {
-        return new TarefaEnfermagem(dto.id, dto.leito, dto.descricao, dto.horario_limite, dto.concluida, dto.ala_id, { data: dto.data ? dto.data.slice(0, 10) : undefined, paciente: dto.paciente, responsavel: dto.responsavel, prioridade: normalizarPrioridade(dto.prioridade) ?? "normal", tipo: dto.tipo });
+        return new TarefaEnfermagem(dto.id, dto.leito, dto.descricao, dto.horario_limite, dto.concluida, dto.ala_id, { internacao_id: dto.internacao_id, status_paciente: dto.status_paciente, data: dto.data ? dto.data.slice(0, 10) : undefined, paciente: dto.paciente, responsavel: dto.responsavel, prioridade: normalizarPrioridade(dto.prioridade) ?? "normal", tipo: dto.tipo });
     }
     /** RF02: marca o cuidado como realizado. */
     concluir(agora = new Date()) {
@@ -87,7 +89,7 @@ class TarefaEnfermagem {
     }
     /** RF03: true se o horário limite já passou e a tarefa não foi concluída. */
     estaAtrasada(agora = new Date()) {
-        if (this.concluida)
+        if (this.concluida || this.encerrada)
             return false;
         return agora.getTime() > this.limite(agora).getTime();
     }
@@ -152,12 +154,12 @@ class EscalaPlantao {
                     statusOk = t.tipo === "sinais";
                     break;
             }
-            return alaOk && periodoOk && statusOk;
+            return !t.encerrada && alaOk && periodoOk && statusOk;
         });
     }
     /** Tarefas que entram nos indicadores (unidade + período, sem as fechadas no "✕"). */
     escopo(e) {
-        return this.todas(e.de, e.ate).filter((t) => (e.alaId === null || t.alaId === e.alaId) && !(e.excluir?.has(t.id) ?? false));
+        return this.todas(e.de, e.ate).filter((t) => !t.encerrada && (e.alaId === null || t.alaId === e.alaId) && !(e.excluir?.has(t.id) ?? false));
     }
     /** Percentual de conclusão (0 a 100) das tarefas do escopo. */
     percentualConclusao(e = { alaId: null, de: null, ate: null }) {
@@ -174,4 +176,3 @@ class EscalaPlantao {
         return { total: lista.length, concluidas, atrasadas, noPrazo: lista.length - concluidas - atrasadas };
     }
 }
-//# sourceMappingURL=escala.js.map
