@@ -4,11 +4,11 @@
   os middlewares e registrar as rotas da API.
 */
 
-
 import express, { Request, Response } from 'express';
 import cors from 'cors';
 import path from 'path';
 import dotenv from 'dotenv';
+import tarefasRotas from './routers/tarefasRotas';
 
 dotenv.config();
 
@@ -30,6 +30,9 @@ app.get('/api/status', (_req: Request, res: Response) => {
     timestamp: new Date().toISOString()
   });
 });
+
+// Rotas da API
+app.use('/api', tarefasRotas);
 
 app.listen(PORT, () => {
   console.log(`Servidor Ponto Vital rodando em http://localhost:${PORT}`);
