@@ -11,25 +11,35 @@
 import {Request, Response} from 'express'; //Importando os tipos Request e Response do Express
 import {pool} from '../config/db'; //Importe a conexão do banco de dados (src/config/db.ts).
 
-/*  Crie uma função assíncrona para listar as alas, executando
-uma consulta SELECT na tabela alas_hospitalares ordenada
-pelo nome.
-*/
-
+/* Lista tarefas com filtros opcionais por ala e conclusão. */
 export async function listarTarefas(req: Request, res: Response){
-  /*Retorna o resultado em formato JSON com status HTTP 200
-  (ou status 500 caso ocorra erro na consulta).*/
-  try{
-    const resultado = await pool.query('SELECT * FROM tarefas ORDER BY nome')
-    return res.status(200).json(resultado.rows)
-  }catch{
-    return res.status(500).json({mensagem: 'Falha ao buscar tarefas.'})
+  try {
+    const { ala_id, concluida } = req.query;
+    const filtros: string[] = [];
+    const valores: (number | boolean)[] = [];
+    if (ala_id !== undefined) {
+      const id = Number(ala_id);
+      if (typeof ala_id !== 'string' || !Number.isSafeInteger(id) || id <= 0)
+        return res.status(400).json({ erro: 'ala_id inválido.' });
+      valores.push(id);
+      filtros.push(`ala_id = $${valores.length}`);
+    }
+    if (concluida !== undefined) {
+      if (concluida !== 'true' && concluida !== 'false')
+        return res.status(400).json({ erro: 'concluida deve ser true ou false.' });
+      valores.push(concluida === 'true');
+      filtros.push(`concluida = $${valores.length}`);
+    }
+    const resultado = await pool.query(`SELECT *, data::text AS data, responsavel_turno AS responsavel,
+      (NOT concluida AND (COALESCE(data, CURRENT_DATE) + horario_limite) < LOCALTIMESTAMP AND status_paciente IN ('Internado','Em Alta')) AS atrasada
+      FROM tarefas_cuidado ${filtros.length ? 'WHERE ' + filtros.join(' AND ') : ''}
+      ORDER BY horario_limite, id`, valores);
+    return res.status(200).json(resultado.rows);
+  } catch (error) {
+    console.error('Erro ao listar tarefas:', error);
+    return res.status(500).json({mensagem: 'Falha ao buscar tarefas.'});
   }
 }
-*/
-
-import { Request, Response } from 'express';
-import { pool } from '../config/db';
 
 export const criarTarefa = async (
   req: Request,
@@ -42,7 +52,7 @@ export const criarTarefa = async (
       horario_limite,
       ala_id,
       prioridade,
-      responsavel
+      responsavel, data, paciente, tipo, internacao_id
     } = req.body ?? {};
 
     // 1. Validação dos campos obrigatórios
@@ -106,7 +116,27 @@ export const criarTarefa = async (
       });
     }
 
+    if (data !== undefined && (typeof data !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(data)))
+      return res.status(400).json({ erro: 'Data inválida.' });
+    if (paciente !== undefined && typeof paciente !== 'string')
+      return res.status(400).json({ erro: 'Paciente inválido.' });
+    if (tipo !== undefined && !['medicacao', 'curativo', 'sinais'].includes(tipo))
+      return res.status(400).json({ erro: 'Tipo inválido.' });
+
     // 5. Persistência no PostgreSQL
+    const cliente = await pool.connect();
+    try {
+    await cliente.query('BEGIN');
+    let internacao: number;
+    if (internacao_id != null) {
+      if (!Number.isSafeInteger(internacao_id) || internacao_id <= 0) { await cliente.query('ROLLBACK'); return res.status(400).json({erro: 'Internação inválida.'}); }
+      const r = await cliente.query("SELECT id FROM internacoes WHERE id=$1 AND ala_id=$2 AND leito=$3 AND paciente IS NOT DISTINCT FROM $4 AND status IN ('Internado','Em Alta') FOR UPDATE", [internacao_id, alaIdNum, String(leito).trim(), paciente?.trim() || null]);
+      if (!r.rowCount) { await cliente.query('ROLLBACK'); return res.status(409).json({erro: 'Internação encerrada ou dados divergentes.'}); }
+      internacao = internacao_id;
+    } else {
+      const r = await cliente.query("INSERT INTO internacoes(ala_id,leito,paciente) VALUES($1,$2,$3) RETURNING id", [alaIdNum,String(leito).trim(),paciente?.trim() || null]);
+      internacao = r.rows[0].id;
+    }
     const query = `
       INSERT INTO tarefas_cuidado (
         leito,
@@ -115,10 +145,10 @@ export const criarTarefa = async (
         ala_id,
         prioridade,
         responsavel_turno,
-        concluida
+        concluida, data, paciente, tipo, internacao_id, enfermeiro_id, status_paciente
       )
-      VALUES ($1, $2, $3, $4, $5, $6, FALSE)
-      RETURNING *, responsavel_turno AS responsavel
+      VALUES ($1, $2, $3, $4, $5, $6, FALSE, COALESCE($7::date, CURRENT_DATE), $8, $9, $10, $11, (SELECT status FROM internacoes WHERE id=$10))
+      RETURNING *, data::text AS data, responsavel_turno AS responsavel
     `;
 
     const values = [
@@ -127,13 +157,15 @@ export const criarTarefa = async (
       horario_limite.trim(),
       alaIdNum,
       prioridade.trim(),
-      responsavel.trim()
+      responsavel.trim(), data ?? null, paciente?.trim() || null, tipo ?? null, internacao, res.locals.profissional.id
     ];
 
-    const resultado = await pool.query(query, values);
+    const resultado = await cliente.query(query, values);
+    await cliente.query('COMMIT');
 
     // 6. Retorno compatível com o front-end
     return res.status(201).json(resultado.rows[0]);
+    } catch(e) { await cliente.query('ROLLBACK'); throw e; } finally { cliente.release(); }
 
   } catch (error: unknown) {
 
@@ -185,8 +217,8 @@ export const concluirTarefa = async (
     const query = `
       UPDATE tarefas_cuidado
       SET concluida = TRUE
-      WHERE id = $1
-      RETURNING *, responsavel_turno AS responsavel
+      WHERE id = $1 AND status_paciente IN ('Internado','Em Alta')
+      RETURNING *, data::text AS data, responsavel_turno AS responsavel
     `;
 
     const resultado = await pool.query(query, [id]);
@@ -207,3 +239,17 @@ export const concluirTarefa = async (
     });
   }
 };
+
+// Desfecho explícito da internação, sem marcar cuidados pendentes como realizados.
+export async function encerrarInternacao(req: Request, res: Response) {
+ const id=Number(req.params.id), status=req.body?.status;
+ if(!Number.isSafeInteger(id)||id<=0||!['Alta por recuperação','Óbito'].includes(status)) return res.status(400).json({erro:'Desfecho inválido.'});
+ const c=await pool.connect();
+ try {
+ await c.query('BEGIN');
+ const r=await c.query("UPDATE internacoes SET status=$2, encerrado_em=now(), encerrado_por=$3 WHERE id=$1 AND status IN ('Internado','Em Alta') RETURNING *",[id,status,res.locals.profissional.id]);
+ if(!r.rowCount){await c.query('ROLLBACK');return res.status(409).json({erro:'Internação inexistente ou encerrada.'});}
+ await c.query('UPDATE tarefas_cuidado SET status_paciente=$2 WHERE internacao_id=$1',[id,status]);
+ await c.query('COMMIT');return res.json(r.rows[0]);
+ } catch {await c.query('ROLLBACK');return res.status(500).json({erro:'Falha ao registrar desfecho.'});} finally {c.release();}
+}

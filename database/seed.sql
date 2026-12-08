@@ -40,30 +40,6 @@ crypt('SauloTeste@123', gen_salt('bf', 10)),
 crypt('GilsonTeste@123', gen_salt('bf', 10)),
 'Enfermeiro(a)');
 
-UPDATE enfermeiros
-SET senha_hash = CASE coren
-    WHEN 'COREN-CE 101101'
-        THEN crypt('NatyTeste@123', gen_salt('bf', 10))
-    WHEN 'COREN-CE 202202'
-        THEN crypt('RodrigoTeste@123', gen_salt('bf', 10))
-    WHEN 'COREN-CE 303303'
-        THEN crypt('VitorTeste@123', gen_salt('bf', 10))
-    WHEN 'COREN-CE 404404'
-        THEN crypt('DayangelesTeste@123', gen_salt('bf', 10))
-    WHEN 'COREN-CE 505505'
-        THEN crypt('SauloTeste@123', gen_salt('bf', 10))
-    WHEN 'COREN-CE 606606'
-        THEN crypt('GilsonTeste@123', gen_salt('bf', 10))
-END
-WHERE coren IN (
-    'COREN-CE 101101',
-    'COREN-CE 202202',
-    'COREN-CE 303303',
-    'COREN-CE 404404',
-    'COREN-CE 505505',
-    'COREN-CE 606606'
-);              
-
 -- Cadastro inicial dos setores / alas do hospital (gera os IDs de 1 a 4)
 INSERT INTO alas_hospitalares (nome) VALUES
 ('UTI Geral'),                                                               -- ID 1

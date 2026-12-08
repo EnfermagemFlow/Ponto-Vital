@@ -2642,3 +2642,28 @@ body.bloqueado-login {
     max-width: none;
   }
 }
+
+/* Organização visual dos desfechos */
+#tabela-pacientes td:last-child {
+    line-height: 1.4;
+}
+
+#tabela-pacientes td:last-child .btn-detalhes {
+    display: inline-flex;
+    align-items: center;
+    margin: 4px 3px 0;
+    padding: 4px 8px;
+    border-radius: 6px;
+    font-size: 11px;
+    white-space: nowrap;
+}
+
+#tabela-pacientes td:last-child .btn-detalhes:first-of-type {
+    color: #15803d;
+    border-color: #15803d;
+}
+
+#tabela-pacientes td:last-child .btn-detalhes:last-of-type {
+    color: #b91c1c;
+    border-color: #b91c1c;
+}

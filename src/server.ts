@@ -5,7 +5,7 @@
 */
 
 import express, { Request, Response } from 'express';
-import cors from 'cors';
+import { entrar, sair, exigirSessao, cadastrar } from './controllers/autenticacaoControlador';
 import path from 'path';
 import dotenv from 'dotenv';
 import alasRotas from './routers/alasRotas';
@@ -17,7 +17,10 @@ const app = express();
 const PORT = process.env.PORT || 3000;
 
 // Middlewares
-app.use(cors());
+app.use((req, res, next) => {
+  if (req.headers['sec-fetch-site'] === 'cross-site') return res.status(403).json({erro: 'Origem inválida.'});
+  next();
+});
 app.use(express.json());
 
 // Serve os arquivos estáticos do Front-end (pasta public/)
@@ -33,7 +36,12 @@ app.get('/api/status', (_req: Request, res: Response) => {
 });
 
 // Registra as rotas
-app.use(alasRotas);
+app.post('/api/login', entrar);
+app.post('/api/cadastro', cadastrar);
+app.post('/api/logout', sair);
+app.use('/api', exigirSessao);
+app.get('/api/sessao', (_req, res) => res.json(res.locals.profissional));
+app.use('/api', alasRotas);
 // Rotas da API
 app.use('/api', tarefasRotas);
 

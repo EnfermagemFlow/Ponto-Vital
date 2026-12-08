@@ -71,7 +71,7 @@
         <header class="login-painel__cabecalho">
           <span class="login-painel__etiqueta">ACESSO RESTRITO À EQUIPE</span>
           <h2>Autenticação do Plantão</h2>
-          <p>Digite seu nome, usuário ou COREN — ou selecione seu perfil abaixo.</p>
+          <p>Digite seu e-mail institucional, usuário ou COREN cadastrado.</p>
         </header>
 
         <!-- Alternância entre Login e Novo Cadastro -->
@@ -87,7 +87,7 @@
         <!-- Formulário 1: Entrar no Sistema -->
         <form id="painel-entrar" class="login-form" novalidate>
           <div class="campo">
-            <label for="login-usuario">Responsável, Usuário ou COREN</label>
+            <label for="login-usuario">E-mail institucional, usuário ou COREN</label>
             <div class="login-input-icone">
               <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="6.8" r="3.1" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M4.2 16.5c0-2.9 2.6-4.9 5.8-4.9s5.8 2 5.8 4.9" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
               <input
@@ -109,7 +109,7 @@
             <label for="login-senha">Senha de Segurança</label>
             <div class="login-input-icone login-senha-wrap">
               <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="4.2" y="8.8" width="11.6" height="8" rx="2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M6.8 8.8V6.4a3.2 3.2 0 0 1 6.4 0v2.4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
-              <input type="password" id="login-senha" name="senha" required autocomplete="current-password" placeholder="Digite sua senha (padrão: 1234)">
+              <input type="password" id="login-senha" name="senha" required autocomplete="current-password" placeholder="Digite sua senha">
               <button type="button" id="btn-ver-senha" class="btn-ver-senha" aria-label="Mostrar ou ocultar senha" aria-pressed="false">Mostrar</button>
             </div>
           </div>
@@ -123,18 +123,18 @@
           </div>
 
           <p id="login-erro" class="erro-form" role="alert"></p>
-          <button type="button" id="btn-redefinir-senha" class="btn-redefinir-senha" hidden>Redefinir senha deste responsável para 1234</button>
+          <button type="button" id="btn-redefinir-senha" class="btn-redefinir-senha" hidden>Solicitar redefinição ao administrador</button>
 
           <button type="submit" class="btn-login-entrar">
             <span>Acessar Painel Assistencial</span>
             <span aria-hidden="true">→</span>
           </button>
 
-          <div class="login-rapido">
+          <div class="login-rapido" hidden style="display:none">
             <div class="login-rapido__topo">
               <span>Acesso rápido — Responsáveis habilitados</span>
               <div class="login-rapido__meta">
-                <small>Senha padrão: <strong>1234</strong></small>
+                <small>Cadastro administrado pela equipe</small>
                 <button type="button" id="btn-restaurar-responsaveis" class="btn-restaurar-resp" title="Restaurar lista original de responsáveis" hidden>Restaurar padrões</button>
               </div>
             </div>
@@ -167,10 +167,18 @@
             </div>
             <div class="campo">
               <label for="cad-senha">Criar Senha</label>
-              <input type="password" id="cad-senha" required autocomplete="new-password" placeholder="Mín. 4 dígitos">
+              <input type="password" id="cad-senha" required autocomplete="new-password" placeholder="Mín. 8 caracteres">
             </div>
           </div>
 
+          <div class="campo">
+            <label for="cad-email">E-mail institucional</label>
+            <input type="email" id="cad-email" required maxlength="120">
+          </div>
+          <div class="campo">
+            <label for="cad-categoria">Categoria profissional</label>
+            <select id="cad-categoria"><option>Enfermeiro(a)</option><option>Técnico(a) de Enfermagem</option></select>
+          </div>
           <div class="campo">
             <label for="cad-turno">Turno Padrão</label>
             <select id="cad-turno">
@@ -543,6 +551,7 @@
                 <th scope="col">Categoria</th>
                 <th scope="col">Horário limite</th>
                 <th scope="col">Status</th>
+                <th scope="col">Desfecho / internação</th>
               </tr>
             </thead>
             <tbody id="tabela-pacientes"></tbody>
@@ -656,6 +665,8 @@
         <div class="campo">
           <label for="input-paciente">Paciente</label>
           <input type="text" id="input-paciente" name="paciente" placeholder="Nome do paciente">
+          <label for="input-internacao">ID da internação existente (opcional)</label>
+          <input type="number" min="1" step="1" id="input-internacao" name="internacao_id" placeholder="Vazio = nova internação">
         </div>
       </div>
 
@@ -680,7 +691,8 @@
           <select id="input-prioridade" name="prioridade" required>
             <option value="normal">Normal</option>
             <option value="alta">Alta</option>
-            <option value="critica">Crítica</option>
+            <option value="baixa">Baixa</option>
+            <option value="media">Média</option>
           </select>
         </div>
       </div>

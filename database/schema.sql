@@ -7,6 +7,7 @@
 -- A ordem de exclusão importa: primeiro a tabela filha (tarefas_cuidado) que possui chaves estrangeiras.
 
 DROP TABLE IF EXISTS tarefas_cuidado;
+DROP TABLE IF EXISTS internacoes;
 DROP TABLE IF EXISTS alas_hospitalares;
 DROP TABLE IF EXISTS enfermeiros;
 
@@ -20,7 +21,7 @@ CREATE TABLE enfermeiros (
   nome VARCHAR(100) NOT NULL,                                                -- Nome completo do profissional
   coren VARCHAR(30) UNIQUE NOT NULL,                                         -- Registro profissional no COREN (pode ser usado no login)
   email VARCHAR(120) UNIQUE NOT NULL,                                        -- E-mail institucional para autenticação no login
-  senha_hash VARCHAR(255) NOT NULL,                                          -- Senha criptografada (nunca armazenar texto puro)
+  senha_hash VARCHAR(255) NOT NULL,                                          -- Hash da senha (nunca armazenar texto puro)
   categoria VARCHAR(30) NOT NULL DEFAULT 'Enfermeiro(a)'                     -- Categoria profissional na equipe
     CHECK (categoria IN ('Enfermeiro(a)', 'Técnico(a) de Enfermagem')),       -- Regra que limita as categorias válidas
   ativo BOOLEAN NOT NULL DEFAULT TRUE,                                       -- Indica se o profissional tem acesso ativo ao sistema
@@ -47,6 +48,9 @@ CREATE TABLE tarefas_cuidado (
   status_paciente VARCHAR(30) NOT NULL DEFAULT 'Internado'                   -- Situação clínica atual do paciente no leito
     CHECK (status_paciente IN ('Internado', 'Em Alta', 'Alta Concluida')),   -- Regra que limita os status válidos
   responsavel_turno VARCHAR(100),                                            -- Nome e turno do profissional responsável
+  data DATE DEFAULT CURRENT_DATE,
+  paciente VARCHAR(100),
+  tipo VARCHAR(20),
   observacoes_alerta TEXT,                                                   -- Notas adicionais ou alertas clínicos importantes
 
   -- Definição do relacionamento com a tabela alas_hospitalares
