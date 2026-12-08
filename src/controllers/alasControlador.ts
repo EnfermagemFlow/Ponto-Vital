@@ -11,7 +11,7 @@ import {Request, Response} from 'express';
 /*
 Importe a conexão do banco de dados (src/config/db.ts).
 */
-import {db} from '..config/db.ts';
+import {pool} from '../config/db';
 
 /*
 Crie uma função assíncrona para listar as alas, executando
@@ -23,9 +23,9 @@ export async function listarAlas(req: Request, res: Response){
   /*Retorna o resultado em formato JSON com status HTTP 200
   (ou status 500 caso ocorra erro na consulta).*/
   try{
-    const resultado = await db.query('SELECT * FROM alas_hospitalares ORDER BY nome')
+    const resultado = await pool.query('SELECT * FROM alas_hospitalares ORDER BY nome')
     return res.status(200).json(resultado.rows)
   }catch{
-    return res.status(500).json({mensagem: 'Falha ao buscar o produto.'})
+    return res.status(500).json({mensagem: 'Falha ao buscar as alas hospitalares.'})
   }
 }

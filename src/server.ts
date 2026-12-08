@@ -9,6 +9,7 @@ import express, { Request, Response } from 'express';
 import cors from 'cors';
 import path from 'path';
 import dotenv from 'dotenv';
+import alasRotas from './routers/alasRotas';
 
 dotenv.config();
 
@@ -30,6 +31,9 @@ app.get('/api/status', (_req: Request, res: Response) => {
     timestamp: new Date().toISOString()
   });
 });
+
+// Registra as rotas
+app.use(alasRotas);
 
 app.listen(PORT, () => {
   console.log(`Servidor Ponto Vital rodando em http://localhost:${PORT}`);
