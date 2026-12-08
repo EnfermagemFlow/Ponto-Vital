@@ -3,41 +3,85 @@
   às tarefas de enfermagem, processando as requisições
   e executando as operações necessárias.
 */
+
 import { Request, Response } from 'express';
-import pool from '../config/db';
+import { pool } from '../config/db';
 
-export const criarTarefa = async (req: Request, res: Response): Promise<Response> => {
+export const criarTarefa = async (
+  req: Request,
+  res: Response
+): Promise<Response> => {
   try {
-    const { leito, descricao, horario_limite, ala_id, prioridade, responsavel } = req.body;
+    const {
+      leito,
+      descricao,
+      horario_limite,
+      ala_id,
+      prioridade,
+      responsavel
+    } = req.body ?? {};
 
-    // 1. Validação estrita de obrigatoriedade (Critério de Aceite da Issue #7)
+    // 1. Validação dos campos obrigatórios
     const camposFaltando: string[] = [];
 
-    if (!leito || !String(leito).trim()) camposFaltando.push('leito');
-    if (!descricao || !String(descricao).trim()) camposFaltando.push('descricao');
-    if (!horario_limite || !String(horario_limite).trim()) camposFaltando.push('horario_limite');
-    if (ala_id === undefined || ala_id === null || String(ala_id).trim() === '') {
-      camposFaltando.push('ala_id');
-    }
-    if (!prioridade || !String(prioridade).trim()) camposFaltando.push('prioridade');
-    if (!responsavel || !String(responsavel).trim()) camposFaltando.push('responsavel');
+    const leitoValido = typeof leito === 'string' || typeof leito === 'number';
+    const descricaoValida = typeof descricao === 'string';
+    const horarioValido = typeof horario_limite === 'string';
+    const prioridadeValida = typeof prioridade === 'string';
+    const responsavelValido = typeof responsavel === 'string';
+    const alaValida = typeof ala_id === 'number' || ala_id === 'string';
+
+    if(!leitoValido || !String(leito).trim()) camposFaltando.push('leito');
+    if(!descricaoValida || !descricao.trim()) camposFaltando.push('descricao');
+    if(!horarioValido || !horario_limite.trim()) camposFaltando.push('horario_limite');
+    if(!alaValida || String(ala_id).trim() === '') camposFaltando.push('ala_id');
+    if(!prioridadeValida || !prioridade.trim()) camposFaltando.push('prioridade');
 
     if (camposFaltando.length > 0) {
       return res.status(400).json({
-        erro: 'Todos os campos são obrigatórios: leito, descricao, horario_limite, ala_id, prioridade e responsavel.',
+        erro: 'Existem campos obrigatórios ausentes ou inválidos.',
         campos_faltando: camposFaltando
       });
     }
 
     // 2. Validação numérica do ID da ala hospitalar
     const alaIdNum = Number(ala_id);
-    if (Number.isNaN(alaIdNum)) {
+
+    if (
+      !['number', 'string'].includes(typeof ala_id) ||
+      !Number.isSafeInteger(alaIdNum) ||
+      alaIdNum <= 0
+    ) {
       return res.status(400).json({
-        erro: 'O campo ala_id deve ser um número inteiro válido.'
+        erro: 'O campo ala_id deve ser um número inteiro positivo.'
       });
     }
 
-    // 3. Persistência no PostgreSQL
+    // 3. Validação do horário limite
+    const formatoHorario = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+    if (!formatoHorario.test(horario_limite.trim())) {
+      return res.status(400).json({
+        erro: 'O horário limite deve estar no formato HH:MM.'
+      });
+    }
+
+    // 4. Validação da prioridade
+    const prioridadesPermitidas = [
+      'Baixa',
+      'Normal',
+      'Média',
+      'Alta'
+    ];
+
+    if (!prioridadesPermitidas.includes(prioridade.trim())) {
+      return res.status(400).json({
+        erro: 'Prioridade inválida.',
+        prioridades_permitidas: prioridadesPermitidas
+      });
+    }
+
+    // 5. Persistência no PostgreSQL
     const query = `
       INSERT INTO tarefas_cuidado (
         leito,
@@ -45,39 +89,96 @@ export const criarTarefa = async (req: Request, res: Response): Promise<Response
         horario_limite,
         ala_id,
         prioridade,
-        responsavel,
+        responsavel_turno,
         concluida
       )
       VALUES ($1, $2, $3, $4, $5, $6, FALSE)
-      RETURNING *
+      RETURNING *, responsavel_turno AS responsavel
     `;
 
     const values = [
-      String(leito).trim(),
-      String(descricao).trim(),
-      String(horario_limite).trim(),
+      leito.trim(),
+      descricao.trim(),
+      horario_limite.trim(),
       alaIdNum,
-      String(prioridade).trim(),
-      String(responsavel).trim()
+      prioridade.trim(),
+      responsavel.trim()
     ];
 
     const resultado = await pool.query(query, values);
 
-    return res.status(201).json({
-      mensagem: 'Rotina assistencial cadastrada com sucesso.',
-      tarefa: resultado.rows[0]
-    });
-  } catch (error: any) {
-    // Trata erro de chave estrangeira caso ala_id não exista no banco (código Postgres 23503)
-    if (error.code === '23503') {
+    // 6. Retorno compatível com o front-end
+    return res.status(201).json(resultado.rows[0]);
+
+  } catch (error: unknown) {
+
+    const erro = error as { code?: string };
+
+    // Trata erro de chave estrangeira
+    if (erro?.code === '23503') {
       return res.status(400).json({
-        erro: 'A ala hospitalar informada (ala_id) não existe.'
+        erro: 'A ala hospitalar informada não existe.'
+      });
+    }
+
+    // Trata violações de restrições do PostgreSQL
+    if (
+      erro?.code === '23514' ||
+      erro?.code === '23502' ||
+      erro?.code === '22001' ||
+      erro?.code === '22007' ||
+      erro?.code === '22008' ||
+      erro?.code === '22P02'
+    ) {
+      return res.status(400).json({
+        erro: 'Os dados informados são inválidos.'
       });
     }
 
     console.error('Erro ao cadastrar tarefa:', error);
+
     return res.status(500).json({
       erro: 'Erro interno do servidor ao cadastrar a tarefa.'
+    });
+  }
+};
+
+// 7. Conclusão da tarefa assistencial (RF02)
+export const concluirTarefa = async (
+  req: Request,
+  res: Response
+): Promise<Response> => {
+  try {
+    const id = Number(req.params.id);
+
+    if (!Number.isSafeInteger(id) || id <= 0) {
+      return res.status(400).json({
+        erro: 'O ID da tarefa deve ser um número inteiro positivo.'
+      });
+    }
+
+    const query = `
+      UPDATE tarefas_cuidado
+      SET concluida = TRUE
+      WHERE id = $1
+      RETURNING *, responsavel_turno AS responsavel
+    `;
+
+    const resultado = await pool.query(query, [id]);
+
+    if (resultado.rows.length === 0) {
+      return res.status(404).json({
+        erro: 'Tarefa não encontrada.'
+      });
+    }
+
+    return res.status(200).json(resultado.rows[0]);
+
+  } catch (error: unknown) {
+    console.error('Erro ao concluir tarefa:', error);
+
+    return res.status(500).json({
+      erro: 'Erro interno do servidor ao concluir a tarefa.'
     });
   }
 };
