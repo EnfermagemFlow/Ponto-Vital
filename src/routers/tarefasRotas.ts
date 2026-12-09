@@ -7,13 +7,16 @@
 */
 
 import express from 'express'; // Importando o módulo Express para criar o roteador
-import { criarTarefa, listarTarefas ,concluirTarefa, encerrarInternacao } from '../controllers/tarefasControlador'; // Importando as funções do controlador de tarefas
+import { criarTarefa, listarTarefas ,concluirTarefa, encerrarInternacao, delegarTarefa } from '../controllers/tarefasControlador'; // Importando as funções do controlador de tarefas
+import { exigirPerfil } from '../controllers/autenticacaoControlador';
 
 const router = express.Router(); // Instanciando o roteador do Express
 
-router.get('/tarefas', listarTarefas);
-router.post('/tarefas', criarTarefa); // Definindo a rota POST /api/tarefas que chama a função criarTarefa do controlador
-router.patch('/tarefas/:id/concluir', concluirTarefa); // Definindo a rota PATCH /api/tarefas/:id/concluir para dar baixa na tarefa
+router.get('/tarefas', exigirPerfil('admin', 'enfermeiro_chefe', 'enfermeiro', 'tecnico'), listarTarefas);
+router.post('/tarefas', exigirPerfil('enfermeiro_chefe'), criarTarefa); // Definindo a rota POST /api/tarefas que chama a função criarTarefa do controlador
+router.patch('/tarefas/:id/concluir', exigirPerfil('enfermeiro', 'tecnico'), concluirTarefa); // Definindo a rota PATCH /api/tarefas/:id/concluir para dar baixa na tarefa
+router.patch('/tarefas/:id/delegar', exigirPerfil('enfermeiro_chefe'), delegarTarefa);
 
-router.patch('/internacoes/:id/desfecho', encerrarInternacao);
+// Registro de desfecho restrito ao enfermeiro-chefe.
+router.patch('/internacoes/:id/desfecho', exigirPerfil('enfermeiro_chefe'), encerrarInternacao);
 export default router; // Exportando o roteador para ser utilizado em outros módulos da aplicação

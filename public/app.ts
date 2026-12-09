@@ -300,10 +300,14 @@ function criarCard(tarefa: TarefaEnfermagem, agora: Date): HTMLElement {
   fechar.type = "button";
   fechar.setAttribute("aria-label", `Ocultar leito ${tarefa.leito}`);
   fechar.addEventListener("click", () => {
+    if (sessaoAtiva?.perfil !== "enfermeiro_chefe" || !tarefa.concluida) return;
     ocultos.add(tarefa.id);
     renderizar();
   });
-  topo.append(tags, fechar);
+  topo.append(tags);
+  if (sessaoAtiva?.perfil === "enfermeiro_chefe" && tarefa.concluida) {
+    topo.append(fechar);
+  }
 
   // Paciente + onda ECG
   const paciente = criar("div", "leito__paciente");
@@ -331,12 +335,63 @@ function criarCard(tarefa: TarefaEnfermagem, agora: Date): HTMLElement {
     feito.type = "button";
     feito.disabled = true;
     acoes.append(feito);
-  } else {
+  } else if (podeConcluir()) {
     const checar = criar("button", "btn-checar", "Checar");
     checar.type = "button";
     checar.setAttribute("aria-label", `Marcar como concluído: leito ${tarefa.leito}`);
     checar.addEventListener("click", () => concluirTarefa(tarefa.id));
     acoes.append(checar);
+  }
+
+  if (!tarefa.concluida && !tarefa.encerrada && sessaoAtiva?.perfil === "enfermeiro_chefe") {
+    const delegar = criar("button", "btn-detalhes", "Delegar");
+    delegar.type = "button";
+    delegar.addEventListener("click", async () => {
+      const sessao = sessaoAtiva;
+      try {
+        const profissionais = await api<{id:number;nome:string;categoria:string;perfil:string;turno_padrao:string|null}[]>("/api/profissionais");
+        if (sessaoAtiva !== sessao) return;
+        const seletor = document.createElement("select");
+        seletor.append(new Option("Selecione o profissional", ""));
+
+        const grupos = [
+          { perfil: "enfermeiro", titulo: "Enfermeiros(as)" },
+          { perfil: "tecnico", titulo: "Técnicos(as) de Enfermagem" }
+        ];
+
+        for (const grupo of grupos) {
+          const opcoes = document.createElement("optgroup");
+          opcoes.label = grupo.titulo;
+
+          for (const p of profissionais.filter(p => p.perfil === grupo.perfil)) {
+            const turno = p.turno_padrao || "Turno não informado";
+            opcoes.append(new Option(
+              p.nome + " • " + turno, String(p.id)
+            ));
+          }
+
+          if (opcoes.children.length > 0) {
+            seletor.append(opcoes);
+          }
+        }
+        seletor.setAttribute("aria-label", "Profissional responsável");
+        delegar.disabled = true;
+        acoes.append(seletor);
+        seletor.addEventListener("change", async () => {
+          const id = Number(seletor.value);
+          if (!id || sessaoAtiva !== sessao) return;
+          seletor.disabled = true;
+          try {
+            await api(`/api/tarefas/${tarefa.id}/delegar`, {method:"PATCH",body:JSON.stringify({delegado_para:id})});
+            await carregarDados();
+          } catch {
+            mostrarMensagemGlobal("Não foi possível delegar a tarefa.");
+            seletor.disabled = false;
+          }
+        });
+      } catch { mostrarMensagemGlobal("Não foi possível carregar os profissionais."); }
+    });
+    acoes.append(delegar);
   }
 
   const aberto = abertos.has(tarefa.id);
@@ -386,10 +441,13 @@ function renderizar(): void {
 
 // ---------- RF02: marcar como concluída (WEB 06) ----------
 async function concluirTarefa(id: number): Promise<void> {
+  if (!podeConcluir() || modoDemonstracao) return;
+  const sessao = sessaoAtiva;
   try {
     if (!modoDemonstracao) {
       await api(`/api/tarefas/${id}/concluir`, { method: "PATCH" });
     }
+    if (sessaoAtiva !== sessao) return;
     escala.concluir(id); // usa TarefaEnfermagem.concluir()
     renderizar(); // recalcula o percentual sem recarregar a página
   } catch {
@@ -480,8 +538,45 @@ function configurarFormulario(): void {
   const formulario = porId<HTMLFormElement>("form-tarefa");
   const erro = porId<HTMLElement>("erro-form");
 
-  const abrir = (): void => {
+  const antigo = porId<HTMLInputElement>("input-responsavel");
+  const seletor = document.createElement("select");
+  seletor.id = antigo.id;
+  seletor.name = antigo.name;
+  seletor.required = true;
+  antigo.replaceWith(seletor);
+  const abrir = async (): Promise<void> => {
+    if (sessaoAtiva?.perfil !== "enfermeiro_chefe") return;
+    const sessao = sessaoAtiva;
     erro.textContent = "";
+    try {
+      const profissionais = await api<{id:number;nome:string;categoria:string;perfil:string;turno_padrao:string|null}[]>("/api/profissionais");
+      if (sessaoAtiva !== sessao) return;
+      seletor.replaceChildren(new Option("Selecione o profissional", ""));
+
+      const grupos = [
+        { perfil: "enfermeiro", titulo: "Enfermeiros(as)" },
+        { perfil: "tecnico", titulo: "Técnicos(as) de Enfermagem" }
+      ];
+
+      for (const grupo of grupos) {
+        const opcoes = document.createElement("optgroup");
+        opcoes.label = grupo.titulo;
+
+        for (const p of profissionais.filter(p => p.perfil === grupo.perfil)) {
+          const turno = p.turno_padrao || "Turno não informado";
+          opcoes.append(new Option(
+            `${p.nome} • ${turno}`, String(p.id)
+          ));
+        }
+
+        if (opcoes.children.length > 0) {
+          seletor.append(opcoes);
+        }
+      }
+    } catch {
+      mostrarMensagemGlobal("Não foi possível carregar os profissionais.");
+      return;
+    }
     const data = porId<HTMLInputElement>("input-data");
     if (!data.value) data.value = dataHoje();
     dialogo.showModal();
@@ -492,6 +587,8 @@ function configurarFormulario(): void {
 
   formulario.addEventListener("submit", async (evento) => {
     evento.preventDefault();
+    if (sessaoAtiva?.perfil !== "enfermeiro_chefe" || modoDemonstracao) return;
+    const sessao = sessaoAtiva;
     const dados = new FormData(formulario);
     const leito = String(dados.get("leito") ?? "").trim();
     const paciente = String(dados.get("paciente") ?? "").trim();
@@ -500,7 +597,8 @@ function configurarFormulario(): void {
     const data = String(dados.get("data") ?? "").trim() || dataHoje();
     const alaTexto = String(dados.get("ala_id") ?? "").trim();
     const alaId = alaTexto ? Number(alaTexto) : NaN;
-    const responsavel = String(dados.get("responsavel") ?? "").trim();
+    const delegadoPara = Number(seletor.value);
+    const responsavel = seletor.selectedOptions[0]?.text ?? "";
     const prioridadeNormalizada = normalizarPrioridade(dados.get("prioridade"));
     const tipoBruto = String(dados.get("tipo") ?? "medicacao").trim();
     const tipo: TipoCuidado =
@@ -511,7 +609,7 @@ function configurarFormulario(): void {
     // Validação estrita dos campos obrigatórios e da prioridade antes do POST /api/tarefas
     const horarioValido = /^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/.test(horario);
     const alaValida = Number.isInteger(alaId) && alaId > 0;
-    if (!leito || !descricao || !horarioValido || !alaValida || !responsavel || !prioridadeNormalizada) {
+    if (!leito || !descricao || !horarioValido || !alaValida || !Number.isSafeInteger(delegadoPara) || delegadoPara <= 0 || !responsavel || !prioridadeNormalizada) {
       erro.textContent = !prioridadeNormalizada
         ? "Selecione uma prioridade válida (Baixa, Normal, Média ou Alta)."
         : "Preencha leito, setor válido, horário (HH:MM), diagnóstico/conduta, prioridade e responsável.";
@@ -537,6 +635,7 @@ function configurarFormulario(): void {
             data,
             paciente,
             responsavel,
+            delegado_para: delegadoPara,
             prioridade: ROTULO_PRIORIDADE[prioridade],
             tipo,
             internacao_id: Number(dados.get("internacao_id")) || null,
@@ -554,14 +653,14 @@ function configurarFormulario(): void {
           concluida: Boolean(criada?.concluida ?? false),
           ala_id: Number(criada?.ala_id ?? alaId),
           ...extras,
+          responsavel: criada.responsavel ?? responsavel,
           ...(criada?.prioridade ? { prioridade: normalizarPrioridade(criada.prioridade) ?? prioridade } : {}),
         });
       }
+      if (sessaoAtiva !== sessao) return;
       escala.adicionar(nova);
       formulario.reset();
-      if (sessaoAtiva) {
-        porId<HTMLInputElement>("input-responsavel").value = `${sessaoAtiva.nome} • ${sessaoAtiva.coren}`;
-      }
+
       dialogo.close();
       // Se a data do novo registro estiver fora do período em tela, mostra o período certo
       if (data < (filtroAtual.de ?? data) || data > (filtroAtual.ate ?? data)) definirPeriodo("hoje");
@@ -575,21 +674,49 @@ function configurarFormulario(): void {
 // =====================================================================
 // MENU LATERAL: cada botão abre uma tela (sem recarregar a página)
 // =====================================================================
-type Tela = "painel" | "visao-geral" | "pacientes" | "relatorios" | "configuracoes";
-const TELAS: Tela[] = ["painel", "visao-geral", "pacientes", "relatorios", "configuracoes"];
+type Tela = "painel" | "visao-geral" | "pacientes" | "relatorios" | "cadastrar-profissional" | "configuracoes";
+const TELAS: Tela[] = ["painel", "visao-geral", "pacientes", "relatorios", "cadastrar-profissional", "configuracoes"];
 
 function telaDaUrl(): Tela {
   const nome = window.location.hash.replace("#", "");
   return (TELAS as string[]).includes(nome) ? (nome as Tela) : "painel";
 }
 
+function podeCadastrar(): boolean {
+  return sessaoAtiva?.perfil === "admin" || sessaoAtiva?.perfil === "enfermeiro_chefe";
+}
+
+function podeRegistrarDesfecho(): boolean {
+  return sessaoAtiva?.perfil === "enfermeiro_chefe";
+}
+
+function podeConcluir(): boolean {
+  return sessaoAtiva?.perfil === "enfermeiro" || sessaoAtiva?.perfil === "tecnico";
+}
+
+function telaPermitida(tela: Tela): boolean {
+  if (!sessaoAtiva) return false;
+  if (tela === "cadastrar-profissional") return podeCadastrar();
+  if (tela === "configuracoes") return sessaoAtiva.perfil === "admin";
+  return true;
+}
+
 function mostrarTela(): void {
-  const atual = telaDaUrl();
+  const solicitada = telaDaUrl();
+  const atual = telaPermitida(solicitada) ? solicitada : sessaoAtiva?.perfil === "admin" ? "cadastrar-profissional" : "painel";
+  porId("btn-novo").hidden = sessaoAtiva?.perfil !== "enfermeiro_chefe";
+  porId("btn-alertas").hidden = !sessaoAtiva;
+  const administrador = sessaoAtiva?.perfil === "admin";
+  porId("btn-perfil-config").hidden = !administrador;
+  porId<HTMLInputElement>("config-auto").disabled = !administrador;
+  porId<HTMLSelectElement>("config-intervalo").disabled = !administrador;
+  porId<HTMLSelectElement>("perfil-select-turno").disabled = !administrador;
   for (const tela of TELAS) {
-    porId(`tela-${tela}`).hidden = tela !== atual;
+    porId(`tela-${tela}`).hidden = tela !== atual || !telaPermitida(tela);
   }
   document.querySelectorAll<HTMLAnchorElement>("[data-tela]").forEach((link) => {
-    const ativo = link.dataset.tela === atual;
+    link.hidden = !telaPermitida(link.dataset.tela as Tela);
+    const ativo = !link.hidden && link.dataset.tela === atual;
     link.classList.toggle("ativo", ativo);
     if (ativo) link.setAttribute("aria-current", "page");
     else link.removeAttribute("aria-current");
@@ -671,7 +798,7 @@ function renderizarPacientes(agora: Date): void {
       );
       const desfecho = criar("td");
       desfecho.append(document.createTextNode(`${t.statusPaciente} • Internação ${t.internacaoId ?? "—"}`));
-      if (!t.encerrada && t.internacaoId && !modoDemonstracao) {
+      if (podeRegistrarDesfecho() && !t.encerrada && t.internacaoId && !modoDemonstracao) {
         for (const resultado of ["Alta por recuperação", "Óbito"]) {
           const botao = criar("button", "btn-detalhes", resultado);
           botao.type = "button";
@@ -769,6 +896,7 @@ function configurarConfiguracoes(): void {
   }
 
   const aplicar = (): void => {
+    if (sessaoAtiva?.perfil !== "admin") return;
     try {
       window.localStorage.setItem("pontovital-config", JSON.stringify({ auto: auto.checked, intervalo: intervalo.value }));
     } catch {
@@ -843,7 +971,11 @@ function configurarAlertas(): void {
 // =====================================================================
 // SEGURANÇA, LOGIN DE RESPONSÁVEIS E MENU DE PERFIL ("VB")
 // =====================================================================
+type PerfilAcesso = "admin" | "enfermeiro_chefe" | "enfermeiro" | "tecnico";
+
 interface ResponsavelSistema {
+  id: number;
+  perfil: PerfilAcesso;
   usuario: string;
   senha: string;
   nome: string;
@@ -968,14 +1100,14 @@ function salvarResponsaveis(_lista: ResponsavelSistema[]): void { /* cadastro ad
 
 function sincronizarResponsavelNaInterface(resp: ResponsavelSistema): void {
   sessaoAtiva = resp;
-  const linhaProfissional = `${resp.nome} • ${resp.coren}`;
+  const linhaProfissional = `${resp.nome} • ${resp.coren || "Administrador TI"}`;
   const linhaCompleta = `${resp.turno} • ${linhaProfissional}`;
 
   porId("avatar-sigla").textContent = resp.sigla;
   porId("btn-perfil").setAttribute("aria-label", `Menu de ${resp.nome} (${resp.sigla})`);
   porId("perfil-avatar").textContent = resp.sigla;
   porId("perfil-nome").textContent = resp.nome;
-  porId("perfil-coren").textContent = resp.coren;
+  porId("perfil-coren").textContent = resp.coren || "Administrador TI";
   porId<HTMLSelectElement>("perfil-select-turno").value = resp.turno;
 
   porId("plantao-turno-web").textContent = resp.turno;
@@ -984,9 +1116,7 @@ function sincronizarResponsavelNaInterface(resp: ResponsavelSistema): void {
   porId("plantao-resp-mob").textContent = linhaProfissional;
 
   porId<HTMLInputElement>("config-plantao").value = linhaCompleta;
-  const inputResp = porId<HTMLInputElement>("input-responsavel");
-  inputResp.defaultValue = linhaProfissional;
-  inputResp.value = linhaProfissional;
+
 }
 
 function fecharPopoversTopo(): void {
@@ -1097,7 +1227,6 @@ function renderizarChipsResponsaveis(): void {
   const lista = carregarResponsaveis();
   const usuarioInput = porId<HTMLInputElement>("login-usuario");
   const senhaInput = porId<HTMLInputElement>("login-senha");
-  const turnoSelect = porId<HTMLSelectElement>("login-turno");
   const atualReconhecido = buscarResponsavelPorEntrada(usuarioInput.value, lista);
   const btnRestaurar = porId("btn-restaurar-responsaveis");
 
@@ -1125,7 +1254,6 @@ function renderizarChipsResponsaveis(): void {
       btn.append(sigla, dados);
       btn.addEventListener("click", () => {
         usuarioInput.value = nomeSemCargo(r.nome);
-        turnoSelect.value = r.turno;
         porId("login-erro").textContent = "";
         porId("btn-redefinir-senha").hidden = true;
         atualizarFeedbackIdentificacao();
@@ -1154,7 +1282,7 @@ function abrirTelaLogin(modo: "entrar" | "cadastrar" = "entrar"): void {
   const telaLogin = porId("tela-login");
   telaLogin.hidden = false;
   document.body.classList.add("bloqueado-login");
-  alternarAbaLogin(modo);
+  alternarAbaLogin();
   // Perfis locais desativados.
 }
 
@@ -1164,37 +1292,37 @@ function fecharTelaLogin(): void {
   document.body.classList.remove("bloqueado-login");
 }
 
-function alternarAbaLogin(modo: "entrar" | "cadastrar"): void {
-  const entrar = modo === "entrar";
-  const abaEntrar = porId("aba-entrar");
-  const abaCadastrar = porId("aba-cadastrar");
-  const painelEntrar = porId("painel-entrar");
-  const painelCadastrar = porId("painel-cadastrar");
-
-  abaEntrar.classList.toggle("login-aba--ativa", entrar);
-  abaEntrar.setAttribute("aria-selected", String(entrar));
-  abaCadastrar.classList.toggle("login-aba--ativa", !entrar);
-  abaCadastrar.setAttribute("aria-selected", String(!entrar));
-
-  painelEntrar.hidden = !entrar;
-  painelCadastrar.hidden = entrar;
+function alternarAbaLogin(): void {
+  porId("painel-entrar").hidden = false;
   porId("login-erro").textContent = "";
   porId("btn-redefinir-senha").hidden = true;
-  porId("cad-erro").textContent = "";
 }
 
 function autenticarSessao(resp: ResponsavelSistema): void {
+  ocultos.clear();
+  abertos.clear();
   try {
     window.sessionStorage.removeItem(CHAVE_SESSAO);
   } catch {
     /* sem sessionStorage */
   }
   sincronizarResponsavelNaInterface(resp);
+  mostrarTela();
+  const chefe = porId<HTMLSelectElement>("cad-perfil").querySelector<HTMLOptionElement>('option[value="enfermeiro_chefe"]')!;
+  chefe.disabled = resp.perfil !== "admin";
+  chefe.hidden = chefe.disabled;
+  const categoriaChefe = porId<HTMLSelectElement>("cad-categoria").querySelector<HTMLOptionElement>('option[value="enfermeiro_chefe"]')!;
+  categoriaChefe.disabled = chefe.disabled;
+  categoriaChefe.hidden = chefe.disabled;
+  porId<HTMLSelectElement>("cad-categoria").value = "Enfermeiro(a)";
+  porId<HTMLSelectElement>("cad-perfil").value = "enfermeiro";
   fecharTelaLogin();
   void carregarDados();
 }
 
 async function encerrarSessao(modo: "entrar" | "cadastrar" = "entrar"): Promise<void> {
+  ocultos.clear();
+  abertos.clear();
   try {
     window.sessionStorage.removeItem(CHAVE_SESSAO);
   } catch {
@@ -1203,6 +1331,10 @@ async function encerrarSessao(modo: "entrar" | "cadastrar" = "entrar"): Promise<
   try { await api("/api/logout", {method:"POST"}); } catch { mostrarMensagemGlobal("Não foi possível confirmar a saída no servidor."); }
   sessaoAtiva = null; escala.definirTarefas([]); alas = []; renderizar();
   porId<HTMLInputElement>("login-senha").value = "";
+  porId<HTMLFormElement>("painel-cadastrar").reset();
+  porId("cad-msg").textContent = "";
+  porId("cad-erro").textContent = "";
+  mostrarTela();
   abrirTelaLogin(modo);
 }
 
@@ -1211,9 +1343,7 @@ function configurarAutenticacaoEPerfil(): void {
   const inputSenha = porId<HTMLInputElement>("login-senha");
   const btnLimpar = porId("btn-limpar-usuario");
 
-  // 1. Abas da tela de login e restauração da lista padrão
-  porId("aba-entrar").addEventListener("click", () => alternarAbaLogin("entrar"));
-  porId("aba-cadastrar").addEventListener("click", () => alternarAbaLogin("cadastrar"));
+  // 1. Restauração da lista padrão
   porId("btn-restaurar-responsaveis").addEventListener("click", () => {
     if (!window.confirm("Restaurar a lista original de responsáveis habilitados (Victor Barros, Ana Paula e Mariana Souza)?")) {
       return;
@@ -1228,7 +1358,7 @@ function configurarAutenticacaoEPerfil(): void {
     porId("login-erro").textContent = "";
     porId("btn-redefinir-senha").hidden = true;
     renderizarChipsResponsaveis();
-    porId("login-identificado").textContent = "✓ Lista padrão de responsáveis restaurada (senha: 1234).";
+    porId("login-identificado").textContent = "✓ Lista padrão de responsáveis restaurada.";
     porId("login-identificado").classList.remove("login-identificado--aviso");
   });
 
@@ -1236,10 +1366,6 @@ function configurarAutenticacaoEPerfil(): void {
   inputUsuario.addEventListener("input", () => {
     porId("login-erro").textContent = "";
   porId("btn-redefinir-senha").hidden = true;
-    const encontrado = buscarResponsavelPorEntrada(inputUsuario.value, carregarResponsaveis());
-    if (encontrado) {
-      porId<HTMLSelectElement>("login-turno").value = encontrado.turno;
-    }
     atualizarFeedbackIdentificacao();
   });
 
@@ -1264,24 +1390,45 @@ function configurarAutenticacaoEPerfil(): void {
   porId<HTMLFormElement>("painel-entrar").addEventListener("submit", async (e) => {
     e.preventDefault();
     try {
-      const p = await api<{nome:string;coren:string;email:string;usuario?:string;sigla?:string;turno_padrao?:string}>("/api/login", {method:"POST",body:JSON.stringify({usuario:inputUsuario.value.trim(),senha:inputSenha.value})});
+      const p = await api<{id:number;perfil:PerfilAcesso;nome:string;coren:string;email:string;usuario?:string;sigla?:string;turno_padrao?:string}>("/api/login", {method:"POST",body:JSON.stringify({usuario:inputUsuario.value.trim(),senha:inputSenha.value})});
       inputSenha.value = "";
-      autenticarSessao({usuario:p.usuario||p.email,senha:"",nome:p.nome,coren:p.coren,sigla:p.sigla||gerarSigla(p.nome,""),turno:porId<HTMLSelectElement>("login-turno").value});
+      autenticarSessao({id:p.id,perfil:p.perfil,usuario:p.usuario||p.email,senha:"",nome:p.nome,coren:p.coren,sigla:p.sigla||gerarSigla(p.nome,""),turno:p.turno_padrao || ""});
     } catch { porId("login-erro").textContent = "Credenciais inválidas ou serviço indisponível."; }
   });
   const cad = porId<HTMLFormElement>("painel-cadastrar");
   const campo = (id:string) => porId<HTMLInputElement>(id).value.trim();
   porId("cad-nome").addEventListener("input", () => {porId<HTMLInputElement>("cad-sigla").value=gerarSigla(campo("cad-nome"));});
+  const senhaTI = porId<HTMLInputElement>("cad-senha-ti");
+  const btnVerSenhaTI = porId("btn-ver-senha-ti");
+  btnVerSenhaTI.addEventListener("click", () => {
+    const visivel = senhaTI.type === "text";
+    senhaTI.type = visivel ? "password" : "text";
+    btnVerSenhaTI.textContent = visivel ? "Mostrar" : "Ocultar";
+    btnVerSenhaTI.setAttribute("aria-pressed", String(!visivel));
+  });
+  porId("cad-categoria").addEventListener("change", () => {
+    const categoria = campo("cad-categoria");
+    porId<HTMLSelectElement>("cad-perfil").value =
+      categoria === "enfermeiro_chefe" ? "enfermeiro_chefe" :
+      categoria === "Técnico(a) de Enfermagem" ? "tecnico" : "enfermeiro";
+  });
+
+  porId("cad-perfil").addEventListener("change", () => {
+    porId<HTMLSelectElement>("cad-categoria").value = campo("cad-perfil") === "enfermeiro_chefe" ? "enfermeiro_chefe" : campo("cad-perfil") === "tecnico" ? "Técnico(a) de Enfermagem" : "Enfermeiro(a)";
+  });
   cad.addEventListener("submit", async e => {
     e.preventDefault();
     const botao = cad.querySelector<HTMLButtonElement>('button[type="submit"]')!;
-    if(botao.disabled) return;
+    if(botao.disabled || !podeCadastrar()) return;
+    porId("cad-msg").textContent = "";
+    if (!cad.reportValidity()) return;
     botao.disabled=true; porId("cad-erro").textContent="";
     try {
       const turno=campo("cad-turno");
-      const p=await api<{nome:string;coren:string;email:string;sigla:string;usuario:string|null}>("/api/cadastro",{method:"POST",body:JSON.stringify({nome:campo("cad-nome"),coren:campo("cad-coren"),email:campo("cad-email"),usuario:campo("cad-usuario"),sigla:gerarSigla(campo("cad-nome"),campo("cad-sigla")),senha:porId<HTMLInputElement>("cad-senha").value,turno,categoria:campo("cad-categoria")})});
-      cad.reset(); autenticarSessao({usuario:p.usuario||p.email,senha:"",nome:p.nome,coren:p.coren,sigla:p.sigla,turno});
-    } catch(e) {porId("cad-erro").textContent=e instanceof Error?e.message:"Falha no cadastro.";} finally {botao.disabled=false;}
+      await api<{nome:string;coren:string;email:string;sigla:string;usuario:string|null}>("/api/cadastro",{method:"POST",body:JSON.stringify({nome:campo("cad-nome"),coren:campo("cad-coren"),email:campo("cad-email"),usuario:campo("cad-usuario"),sigla:gerarSigla(campo("cad-nome"),campo("cad-sigla")),senha:porId<HTMLInputElement>("cad-senha").value,turno,categoria:campo("cad-categoria") === "enfermeiro_chefe" ? "Enfermeiro(a)" : campo("cad-categoria"),perfil:campo("cad-perfil"),usuarioTI:campo("cad-usuario-ti"),senhaTI:senhaTI.value})});
+      cad.reset();
+      porId("cad-msg").textContent = "Profissional cadastrado com sucesso.";
+    } catch(e) {porId("cad-erro").textContent=e instanceof Error?e.message:"Falha no cadastro.";} finally {senhaTI.value=""; senhaTI.type="password"; btnVerSenhaTI.textContent="Mostrar"; btnVerSenhaTI.setAttribute("aria-pressed","false"); botao.disabled=false;}
   });
 
   // 6. Botão "VB" (Menu de Perfil no topo direito)
@@ -1297,13 +1444,14 @@ function configurarAutenticacaoEPerfil(): void {
   });
 
   porId<HTMLSelectElement>("perfil-select-turno").addEventListener("change", (e) => {
-    if (!sessaoAtiva) return;
+    if (sessaoAtiva?.perfil !== "admin") return;
     const novoTurno = (e.target as HTMLSelectElement).value;
     const atualizado: ResponsavelSistema = { ...sessaoAtiva, turno: novoTurno };
     autenticarSessao(atualizado);
   });
 
   porId("btn-perfil-config").addEventListener("click", () => {
+    if (sessaoAtiva?.perfil !== "admin") return;
     fecharPopoversTopo();
     window.location.hash = "#configuracoes";
   });
@@ -1339,7 +1487,7 @@ function configurarAutenticacaoEPerfil(): void {
 
   try { localStorage.removeItem(CHAVE_RESPONSAVEIS); sessionStorage.removeItem(CHAVE_SESSAO); } catch {}
   abrirTelaLogin("entrar");
-  void api<{nome:string;coren:string;email:string;usuario?:string;sigla?:string;turno_padrao?:string}>("/api/sessao").then(p => autenticarSessao({usuario:p.usuario||p.email,senha:"",nome:p.nome,coren:p.coren,sigla:p.sigla||gerarSigla(p.nome,""),turno:p.turno_padrao||porId<HTMLSelectElement>("login-turno").value})).catch(()=>{});
+  void api<{id:number;perfil:PerfilAcesso;nome:string;coren:string;email:string;usuario?:string;sigla?:string;turno_padrao?:string}>("/api/sessao").then(p => autenticarSessao({id:p.id,perfil:p.perfil,usuario:p.usuario||p.email,senha:"",nome:p.nome,coren:p.coren,sigla:p.sigla||gerarSigla(p.nome,""),turno:p.turno_padrao || ""})).catch(()=>{});
 
 }
 

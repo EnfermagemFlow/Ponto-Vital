@@ -85,3 +85,160 @@ A homologação funcional foi concluída com nove cenários aprovados no ambient
 A validação do COREN corresponde a uma regra interna de unicidade, não a uma consulta oficial ao conselho profissional.
 
 O sistema permanece destinado ao ambiente acadêmico, não estando homologado para utilização hospitalar em produção.
+
+---
+
+## Terceira revisão — Segurança e controle de acesso
+
+**Projeto:** Ponto Vital — EnfermagemFlow
+**Data:** 09/12/2026
+**Ambiente:** Desenvolvimento e homologação acadêmica.
+**Banco de testes:** ponto_vital_seguranca.
+
+### 1. Controle de acesso por perfil
+
+Implementação de quatro perfis de acesso:
+
+- ADM/TI: administração, cadastro e configurações.
+- Enfermeiro-chefe: cadastro autorizado, criação de tarefas,
+  delegação, supervisão e registro de desfechos.
+- Enfermeiro: visualização e conclusão das próprias atividades.
+- Técnico de enfermagem: visualização e conclusão das próprias
+  atividades.
+
+As permissões são controladas no front-end e no back-end.
+
+### 2. RF05 — Autorização administrativa
+
+- Remoção do cadastro público da tela de login.
+- Cadastro de profissionais em área autenticada.
+- Autorização obrigatória mediante credenciais do TI.
+- Criação de enfermeiro-chefe restrita ao ADM/TI.
+- Validação das credenciais administrativas por hash.
+- Limitação de cinco tentativas em quinze minutos.
+- Registro do responsável pelo cadastro e pela autorização.
+- Preservação das restrições de unicidade existentes.
+- Cadastro autorizado sem troca da sessão atual.
+
+**Referência:** Issue #25 — US09.
+
+### 3. Delegação de atividades
+
+- Criação de tarefas restrita ao enfermeiro-chefe.
+- Delegação individual para profissionais ativos.
+- Organização dos profissionais por categoria e turno.
+- Visualização restrita às atividades delegadas para
+  enfermeiros e técnicos.
+- Registro do responsável e horário da delegação.
+- Registro do responsável e horário da conclusão.
+- ADM/TI com acesso assistencial somente para consulta.
+
+### 4. Melhorias na interface
+
+- Preservação da identidade visual original.
+- Cadastro profissional integrado ao menu interno.
+- Configurações restritas ao ADM/TI.
+- Botão de ocultação de tarefas concluídas exclusivo
+  do enfermeiro-chefe.
+- Ocultação sem exclusão de registros ou alteração
+  dos indicadores.
+- Botões de alta e óbito exclusivos do enfermeiro-chefe.
+
+### 5. Banco de dados
+
+**Migração:** 006_controle_acesso.sql.
+
+Alterações aditivas:
+
+- Inclusão dos perfis de acesso.
+- Suporte ao cadastro administrativo do TI.
+- Restrições de integridade por categoria profissional.
+- Auditoria de cadastro e autorização.
+- Auditoria de delegação e conclusão.
+- Índice para consulta das atividades delegadas.
+
+A migração foi executada em banco isolado de testes,
+preservando o banco original e suas credenciais.
+
+### 6. Segurança da API
+
+- Validação obrigatória de sessão nas rotas protegidas.
+- Controle de permissões por perfil.
+- Restrição de tarefas por profissional delegado.
+- Validação de profissionais ativos.
+- Consultas SQL parametrizadas.
+- Limitação de tentativas de autorização administrativa.
+- Preservação do controle de sessão e logout.
+- Remoção do bloqueio por ambiente do cadastro autorizado,
+  mantendo as exigências de autenticação e autorização.
+
+### 7. Validações realizadas
+
+| Validação | Resultado |
+|---|---|
+| Compilação do back-end | Aprovado |
+| Compilação do front-end | Aprovado |
+| API sem sessão autenticada | HTTP 401 confirmado |
+| Restrição visual por perfil | Validada |
+| Cadastro com autorização do TI | Aprovado |
+| Bloqueio por excesso de tentativas | HTTP 429 confirmado |
+| Auditoria de seis cadastros no PostgreSQL | Aprovado |
+| Delegação individual | Aprovado |
+| Conclusão pelo profissional delegado | Aprovado |
+| Ocultação de tarefas concluídas | Aprovado |
+| Registro de alta por recuperação | Aprovado |
+| Registro de óbito | Aprovado |
+| Persistência e autoria dos desfechos | Aprovado |
+
+### 8. Homologação complementar e limitações
+
+| Teste | Validação | Resultado |
+|---|---|---|
+| PEND-01 | Permissões da API nos quatro perfis — 23 verificações | Aprovado |
+| PEND-02 | Bloqueio de autorizações inválidas — HTTP 429 | Aprovado |
+| PEND-03 | Liberação após expiração do bloqueio | Aprovado |
+| PEND-04 | Expiração da sessão por simulação controlada | Aprovado |
+| PEND-05 | HTTPS e cookie seguro em modo de produção via túnel privado | Aprovado |
+| PEND-06 | Acesso direto às telas restritas — oito verificações | Aprovado |
+| PEND-07 | Auditoria de delegação e conclusão no PostgreSQL | Aprovado |
+
+**Resultado: 7 de 7 testes complementares aprovados — 100%.**
+
+Não existem testes pendentes no escopo complementar definido.
+
+**Limitações do ambiente acadêmico:**
+
+- Sessões e limites de tentativas armazenados em memória.
+- Configuração local de turno sem persistência no banco.
+- Limitações nos vínculos e registros assistenciais legados.
+- Recuperação de senha permanece administrativa.
+
+### 9. Regra de delegação clínica
+
+Por decisão de escopo acadêmico, a distribuição das
+atividades permanece sob responsabilidade do
+enfermeiro-chefe.
+
+O sistema não valida automaticamente a competência
+clínica por procedimento ou nível de complexidade.
+
+Uma eventual implantação hospitalar exigiria validação
+dessas regras por profissionais habilitados.
+
+### 10. Parecer técnico
+
+As melhorias de segurança foram implementadas preservando
+a estrutura, a identidade visual e o histórico do projeto.
+
+Os testes funcionais e complementares foram aprovados,
+com sete de sete cenários complementares concluídos,
+sem testes pendentes no escopo acadêmico definido.
+
+A homologação original de 08/12/2026 permanece preservada,
+com nove cenários aprovados.
+
+A nova revisão não representa certificação de segurança
+ou autorização para utilização hospitalar real.
+
+O projeto permanece destinado exclusivamente à
+finalidade acadêmica.
