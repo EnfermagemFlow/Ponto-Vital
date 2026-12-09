@@ -729,7 +729,7 @@ https://github.com/EnfermagemFlow/Ponto-Vital
 - [x] Implementação local do controle de acesso e autorização administrativa.
 - [x] Migração 006 aplicada ao banco isolado de testes.
 - [x] Conclusão dos testes complementares de segurança.
-- [ ] Publicação da atualização de segurança no GitHub.
+- [x] Publicação da atualização de segurança no GitHub.
 
 ## 13. Segurança e limitações
 
