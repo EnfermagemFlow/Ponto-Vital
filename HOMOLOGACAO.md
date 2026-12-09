@@ -317,3 +317,271 @@ A revisão final dos arquivos para publicação e a integração da versão homo
 **Ponto Vital — EnfermagemFlow | SoulCode | 2026**
 
 **Homologação funcional concluída.**
+---
+
+## 16. Homologação complementar — Segurança e controle de acesso
+
+**Data:** 09/12/2026
+**Projeto:** Ponto Vital — EnfermagemFlow
+**Responsabilidade técnica:** Scrum Master / Tech Lead
+**Referência:** Issue #25 — US09
+**Ambiente:** Desenvolvimento e homologação acadêmica.
+
+### 16.1. Objetivo
+
+Validar as melhorias de segurança, autorização administrativa,
+controle de acesso por perfil e delegação de atividades,
+preservando as funcionalidades anteriormente homologadas.
+
+### 16.2. Ambiente de testes
+
+| Componente | Identificação |
+|---|---|
+| Banco de dados | ponto_vital_seguranca |
+| Migração | 006_controle_acesso.sql |
+| Servidor local | localhost:3000 |
+| Servidor complementar | Porta 3001 em modo de produção |
+| Acesso HTTPS | Túnel privado |
+| Dados utilizados | Fictícios |
+| Ambiente | Acadêmico isolado |
+
+O banco original e suas credenciais foram preservados.
+
+### 16.3. Requisitos complementares
+
+| Requisito | Descrição | Resultado |
+|---|---|---|
+| RF05 | Autorização administrativa para cadastro de profissionais | Aprovado no escopo testado |
+| RF06 | Controle de acesso por perfil | Aprovado no escopo testado |
+| RF07 | Delegação individual de atividades assistenciais | Aprovado no escopo testado |
+
+### 16.4. Validações funcionais complementares
+
+| Validação | Resultado |
+|---|---|
+| Compilação do back-end | Aprovado |
+| Verificação TypeScript do front-end | Aprovado |
+| Acesso à API sem sessão | HTTP 401 confirmado |
+| Cadastro interno autorizado | Aprovado |
+| Auditoria de seis cadastros | Aprovado |
+| Controle de acesso nos quatro perfis | Aprovado |
+| Delegação por categoria e turno | Aprovado |
+| Visualização das atividades delegadas | Aprovado |
+| Conclusão pelo profissional delegado | Aprovado |
+| Ocultação de cartões sem alteração dos indicadores | Aprovado |
+| Configurações exclusivas do ADM/TI | Aprovado |
+| Registro de alta pelo enfermeiro-chefe | Aprovado |
+| Registro de óbito pelo enfermeiro-chefe | Aprovado |
+| Persistência e autoria dos desfechos | Aprovado |
+
+### 16.5. PEND-01 — Permissões da API
+
+**Objetivo:** verificar as restrições de acesso diretamente
+na API para os quatro perfis autenticados.
+
+**Resultado obtido:**
+
+| Perfil | Verificações aprovadas |
+|---|---:|
+| ADM/TI | 6 |
+| Enfermeiro-chefe | 5 |
+| Enfermeiro | 6 |
+| Técnico de enfermagem | 6 |
+| Total | 23 |
+
+Foram confirmadas respostas HTTP 200 para operações
+permitidas e HTTP 403 para operações não autorizadas,
+nos cenários executados.
+
+**Status:** aprovado.
+
+### 16.6. PEND-02 — Limitação de tentativas
+
+**Objetivo:** verificar o bloqueio de autorizações
+administrativas inválidas.
+
+**Resultado obtido:**
+
+- Cinco tentativas inválidas retornaram HTTP 403.
+- A sexta e a sétima tentativas retornaram HTTP 429.
+- O bloqueio impediu novas tentativas durante a janela
+  de restrição.
+
+**Status:** aprovado.
+
+### 16.7. PEND-03 — Expiração do bloqueio
+
+**Objetivo:** verificar a liberação de novas autorizações
+após o período de bloqueio.
+
+**Resultado obtido:** após o período de espera, uma
+autorização válida permitiu concluir o cadastro,
+retornando HTTP 201.
+
+**Status:** aprovado.
+
+### 16.8. PEND-04 — Expiração da sessão
+
+**Objetivo:** verificar a validade da sessão de oito horas.
+
+**Procedimento:** simulação temporal controlada em
+processo isolado, sem alterar o relógio do sistema
+operacional ou os dados do PostgreSQL.
+
+| Tempo simulado | Resultado |
+|---|---|
+| 0 hora | HTTP 200 |
+| 7 horas | HTTP 200 |
+| 8 horas | HTTP 401 |
+| 9 horas | HTTP 401 |
+
+A configuração de validade do cookie também foi
+confirmada em 28.800.000 milissegundos.
+
+A validação foi realizada por simulação, sem espera
+contínua de oito horas.
+
+**Status:** aprovado.
+
+### 16.9. PEND-05 — HTTPS e segurança do cookie
+
+**Objetivo:** verificar o comportamento da autenticação
+em modo de produção com acesso HTTPS.
+
+**Procedimento:** execução de servidor complementar
+na porta 3001, com NODE_ENV=production e acesso
+por túnel privado HTTPS.
+
+| Validação | Resultado |
+|---|---|
+| Protocolo HTTPS | Confirmado |
+| Contexto seguro do navegador | Confirmado |
+| Autenticação | HTTP 200 |
+| Consulta de sessão | HTTP 200 |
+| Cookie HttpOnly | Confirmado |
+| Cookie Secure | Confirmado |
+| Cookie SameSite=Strict | Confirmado |
+| Cookie Path=/api | Confirmado |
+| Validade de oito horas | Confirmada |
+
+O teste não representa implantação hospitalar real.
+A conexão HTTPS externa foi disponibilizada pelo túnel.
+
+**Status:** aprovado.
+
+### 16.10. PEND-06 — Acesso direto às telas restritas
+
+**Objetivo:** verificar as restrições de navegação
+mediante acesso direto às telas pelo endereço.
+
+| Perfil | Configurações | Cadastro profissional |
+|---|---|---|
+| ADM/TI | Permitido | Permitido |
+| Enfermeiro-chefe | Bloqueado | Permitido |
+| Enfermeiro | Bloqueado | Bloqueado |
+| Técnico de enfermagem | Bloqueado | Bloqueado |
+
+**Resultado:** oito de oito verificações aprovadas.
+
+**Status:** aprovado.
+
+### 16.11. PEND-07 — Auditoria no PostgreSQL
+
+**Objetivo:** verificar a persistência dos responsáveis
+pela delegação e conclusão das atividades.
+
+Campos conferidos:
+
+- delegado_para
+- delegado_por
+- delegado_em
+- concluido_por
+- concluido_em
+
+| Internação | Situação | Delegação | Conclusão |
+|---|---|---|---|
+| 13 | Óbito | Registrada | Não realizada |
+| 14 | Alta por recuperação | Registrada | Registrada |
+| 15 | Internado | Registrada | Registrada |
+
+Foram confirmados os responsáveis e horários das
+operações realizadas.
+
+Os cuidados não realizados permaneceram sem registro
+de conclusão após o encerramento da internação.
+
+**Status:** aprovado.
+
+### 16.12. Matriz final dos testes complementares
+
+| ID | Cenário | Resultado |
+|---|---|---|
+| PEND-01 | Permissões da API | Aprovado |
+| PEND-02 | Limitação de tentativas | Aprovado |
+| PEND-03 | Expiração do bloqueio | Aprovado |
+| PEND-04 | Expiração da sessão | Aprovado |
+| PEND-05 | HTTPS e segurança do cookie | Aprovado |
+| PEND-06 | Acesso direto às telas restritas | Aprovado |
+| PEND-07 | Auditoria no PostgreSQL | Aprovado |
+
+### 16.13. Indicadores finais
+
+| Indicador | Resultado |
+|---|---|
+| Cenários da homologação original | 9 |
+| Cenários originais aprovados | 9 |
+| Cenários complementares executados | 7 |
+| Cenários complementares aprovados | 7 |
+| Cenários complementares reprovados | 0 |
+| Cenários complementares pendentes | 0 |
+| Taxa de aprovação complementar | 100% |
+
+### 16.14. Limitações e parecer técnico
+
+A delegação das atividades permanece sob responsabilidade
+do enfermeiro-chefe, respeitando as competências
+profissionais e a supervisão aplicável.
+
+O sistema não realiza validação automática da competência
+clínica por procedimento ou nível de complexidade.
+
+As sessões e os contadores de tentativas permanecem
+armazenados em memória. A configuração de turno pelo
+ADM/TI permanece local, sem atualização permanente
+no banco de dados.
+
+As limitações anteriormente documentadas permanecem
+aplicáveis, considerando a validação complementar
+da expiração da sessão por simulação controlada.
+
+Os sete cenários complementares foram aprovados,
+sem testes pendentes no escopo definido.
+
+**Parecer: APROVADO PARA ENTREGA ACADÊMICA.**
+
+A aprovação não representa certificação de segurança
+ou autorização para utilização hospitalar real.
+
+### 16.15. Registro de aprovação complementar
+
+**Projeto:** Ponto Vital — EnfermagemFlow
+
+**Responsável técnico:** __________________________________
+
+**Função:** Scrum Master / Tech Lead
+
+**Data da homologação complementar:** 09/12/2026
+
+**Resultado:** 7 de 7 cenários aprovados — 100%.
+
+**Assinatura:** __________________________________
+
+---
+
+**Ponto Vital — EnfermagemFlow | SoulCode | 2026**
+
+**Homologação original: 9 de 9 cenários aprovados.**
+
+**Homologação complementar: 7 de 7 cenários aprovados.**
+
+**Homologação acadêmica concluída.**

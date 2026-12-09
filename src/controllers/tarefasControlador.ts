@@ -17,6 +17,11 @@ export async function listarTarefas(req: Request, res: Response){
     const { ala_id, concluida } = req.query;
     const filtros: string[] = [];
     const valores: (number | boolean)[] = [];
+    const profissional = res.locals.profissional;
+    if (['enfermeiro', 'tecnico'].includes(profissional.perfil)) {
+      valores.push(profissional.id);
+      filtros.push(`delegado_para = $${valores.length}`);
+    }
     if (ala_id !== undefined) {
       const id = Number(ala_id);
       if (typeof ala_id !== 'string' || !Number.isSafeInteger(id) || id <= 0)
@@ -52,7 +57,7 @@ export const criarTarefa = async (
       horario_limite,
       ala_id,
       prioridade,
-      responsavel, data, paciente, tipo, internacao_id
+      responsavel, data, paciente, tipo, internacao_id, delegado_para
     } = req.body ?? {};
 
     // 1. Validação dos campos obrigatórios
@@ -123,10 +128,22 @@ export const criarTarefa = async (
     if (tipo !== undefined && !['medicacao', 'curativo', 'sinais'].includes(tipo))
       return res.status(400).json({ erro: 'Tipo inválido.' });
 
+    // Validação do profissional delegado (ID individual)
+    if (!Number.isSafeInteger(delegado_para) || delegado_para <= 0)
+      return res.status(400).json({ erro: 'Informe o ID do profissional delegado.' });
+
     // 5. Persistência no PostgreSQL
     const cliente = await pool.connect();
     try {
     await cliente.query('BEGIN');
+    const delegado = await cliente.query(
+      "SELECT id, nome FROM enfermeiros WHERE id=$1 AND ativo=TRUE AND perfil IN ('enfermeiro','tecnico') FOR SHARE",
+      [delegado_para]
+    );
+    if (!delegado.rowCount) {
+      await cliente.query('ROLLBACK');
+      return res.status(400).json({ erro: 'Profissional delegado inválido ou inativo.' });
+    }
     let internacao: number;
     if (internacao_id != null) {
       if (!Number.isSafeInteger(internacao_id) || internacao_id <= 0) { await cliente.query('ROLLBACK'); return res.status(400).json({erro: 'Internação inválida.'}); }
@@ -145,9 +162,9 @@ export const criarTarefa = async (
         ala_id,
         prioridade,
         responsavel_turno,
-        concluida, data, paciente, tipo, internacao_id, enfermeiro_id, status_paciente
+        concluida, data, paciente, tipo, internacao_id, enfermeiro_id, status_paciente, delegado_para, delegado_por, delegado_em
       )
-      VALUES ($1, $2, $3, $4, $5, $6, FALSE, COALESCE($7::date, CURRENT_DATE), $8, $9, $10, $11, (SELECT status FROM internacoes WHERE id=$10))
+      VALUES ($1, $2, $3, $4, $5, $6, FALSE, COALESCE($7::date, CURRENT_DATE), $8, $9, $10, $11, (SELECT status FROM internacoes WHERE id=$10), $12, $11, now())
       RETURNING *, data::text AS data, responsavel_turno AS responsavel
     `;
 
@@ -157,7 +174,7 @@ export const criarTarefa = async (
       horario_limite.trim(),
       alaIdNum,
       prioridade.trim(),
-      responsavel.trim(), data ?? null, paciente?.trim() || null, tipo ?? null, internacao, res.locals.profissional.id
+      delegado.rows[0].nome, data ?? null, paciente?.trim() || null, tipo ?? null, internacao, res.locals.profissional.id, delegado_para
     ];
 
     const resultado = await cliente.query(query, values);
@@ -216,12 +233,12 @@ export const concluirTarefa = async (
 
     const query = `
       UPDATE tarefas_cuidado
-      SET concluida = TRUE
-      WHERE id = $1 AND status_paciente IN ('Internado','Em Alta')
+      SET concluida = TRUE, concluido_por = $2, concluido_em = now()
+      WHERE id = $1 AND delegado_para = $2 AND NOT concluida AND status_paciente IN ('Internado','Em Alta')
       RETURNING *, data::text AS data, responsavel_turno AS responsavel
     `;
 
-    const resultado = await pool.query(query, [id]);
+    const resultado = await pool.query(query, [id, res.locals.profissional.id]);
 
     if (resultado.rows.length === 0) {
       return res.status(404).json({
@@ -252,4 +269,28 @@ export async function encerrarInternacao(req: Request, res: Response) {
  await c.query('UPDATE tarefas_cuidado SET status_paciente=$2 WHERE internacao_id=$1',[id,status]);
  await c.query('COMMIT');return res.json(r.rows[0]);
  } catch {await c.query('ROLLBACK');return res.status(500).json({erro:'Falha ao registrar desfecho.'});} finally {c.release();}
+}
+
+// Delegação de tarefas pendentes, inclusive registros anteriores à migração.
+export async function delegarTarefa(req: Request, res: Response) {
+  const id = Number(req.params.id);
+  const delegado = req.body?.delegado_para;
+  if (!Number.isSafeInteger(id) || id <= 0 || !Number.isSafeInteger(delegado) || delegado <= 0)
+    return res.status(400).json({ erro: 'Identificadores inválidos.' });
+  try {
+    const resultado = await pool.query(`
+      UPDATE tarefas_cuidado t SET delegado_para = p.id, delegado_por = $3,
+        delegado_em = now(), responsavel_turno = p.nome
+      FROM enfermeiros p
+      WHERE t.id = $1 AND p.id = $2 AND p.ativo = TRUE
+        AND p.perfil IN ('enfermeiro','tecnico') AND NOT t.concluida
+        AND t.status_paciente IN ('Internado','Em Alta')
+      RETURNING t.*, t.data::text AS data, t.responsavel_turno AS responsavel`,
+      [id, delegado, res.locals.profissional.id]);
+    if (!resultado.rowCount) return res.status(409).json({ erro: 'Tarefa ou profissional indisponível.' });
+    return res.json(resultado.rows[0]);
+  } catch (error) {
+    console.error('Erro ao delegar tarefa:', error);
+    return res.status(500).json({ erro: 'Falha ao delegar tarefa.' });
+  }
 }

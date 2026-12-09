@@ -2,7 +2,7 @@
 
 **Projeto 05 | Bootcamp SoulCode | 2026**
 
-**Status: Homologado para entrega acadêmica — 08/12/2026**
+**Status: Versão original homologada para entrega acadêmica — 08/12/2026. Atualização de segurança de 09/12/2026 homologada no ambiente acadêmico.**
 
 ## 1. Sobre o projeto
 
@@ -18,11 +18,15 @@ O sistema tem como objetivo facilitar a organização das tarefas, acompanhar o 
 | RF02 | Conclusão de tarefas e atualização do progresso do plantão. |
 | RF03 | Identificação automática de tarefas em atraso. |
 | RF04 | Filtragem de tarefas por ala hospitalar ou situação de conclusão. |
+| RF05 | Cadastro administrativo mediante autorização individual do TI (US09). |
+| RF06 | Controle de acesso por perfil. |
+| RF07 | Delegação individual de atividades assistenciais. |
 
 ### 2.1. Funcionalidades complementares
 
 - Autenticação de profissionais de enfermagem.
-- Cadastro de responsáveis em ambiente de desenvolvimento.
+- Cadastro interno de profissionais mediante autorização do TI, em todos os ambientes.
+- Controle de acesso por perfil e delegação individual de atividades.
 - Controle de sessão e logout.
 - Gerenciamento de pacientes e internações.
 - Registro de alta por recuperação ou óbito.
@@ -108,13 +112,13 @@ O acesso ao banco utiliza consultas SQL, sem utilização de ORM.
 
 O sistema utiliza autenticação de profissionais, senhas armazenadas por hash e controle de sessão no servidor.
 
-As rotas protegidas utilizam o middleware `exigirSessao` para validar o acesso aos recursos assistenciais.
+As rotas protegidas utilizam `exigirSessao` para validar a sessão e `exigirPerfil` nas operações restritas. O cadastro não substitui a sessão do responsável.
 
 ### 4.8. Fluxo de comunicação
 
 Fluxo simplificado das requisições protegidas:
 
-Front-end → Servidor Express → Validação de sessão → Rotas e controladores → Conexão centralizada → PostgreSQL.
+Front-end → Servidor Express → Validação de sessão e perfil → Rotas e controladores → Conexão centralizada → PostgreSQL.
 
 As respostas da API retornam ao front-end em formato JSON, permitindo a atualização das informações e dos indicadores assistenciais.
 
@@ -135,6 +139,7 @@ As respostas da API retornam ao front-end em formato JSON, permitindo a atualiza
 - `tsconfig.json`: configuração do TypeScript.
 - `README.md`: documentação técnica.
 - `REVISAO.md`: histórico de revisões e correções.
+- `HOMOLOGACAO.md`: relatório de testes e evidências.
 
 ### 5.1. Arquivos de configuração
 
@@ -175,7 +180,7 @@ O Ponto Vital utiliza PostgreSQL como banco de dados relacional, com consultas S
 
 | Tabela | Responsabilidade |
 |---|---|
-| `enfermeiros` | Cadastro, identificação, autenticação e situação dos profissionais de enfermagem. |
+| `enfermeiros` | Cadastro, identificação, autenticação, perfil e auditoria dos profissionais e administradores TI. |
 | `alas_hospitalares` | Armazenamento dos setores hospitalares. |
 | `internacoes` | Identificação dos pacientes, leitos, situação da internação e desfechos. |
 | `tarefas_cuidado` | Registro dos procedimentos assistenciais, horários, prioridades, responsáveis e conclusão. |
@@ -186,7 +191,9 @@ O Ponto Vital utiliza PostgreSQL como banco de dados relacional, com consultas S
 - Uma ala hospitalar pode possuir várias tarefas de cuidado.
 - Uma internação pode possuir várias tarefas de cuidado.
 - Um profissional pode ser responsável por várias tarefas.
-- Um profissional pode registrar o encerramento de várias internações.
+- Um enfermeiro-chefe pode registrar o encerramento de várias internações.
+- Cada tarefa pode ser delegada a um profissional, com identificação de quem delegou e de quem concluiu.
+- Cadastros administrativos registram o autor e o administrador que autorizou.
 
 Os relacionamentos são estabelecidos por chaves estrangeiras, garantindo a integridade referencial dos vínculos existentes.
 
@@ -222,6 +229,7 @@ As migrações estão localizadas em `database/migrations/`.
 | `003_cadastro_responsavel.sql` | Inclusão de usuário, sigla, turno padrão e índices de unicidade. |
 | `004_normalizacao_registros.sql` | Padronização dos campos de leito e paciente nos registros existentes. |
 | `005_validacao_coren.sql` | Unicidade numérica do COREN entre profissionais ativos, independentemente da UF e dos caracteres não numéricos. |
+| `006_controle_acesso.sql` | Perfis de acesso, auditoria de cadastro, delegação e conclusão de tarefas. |
 
 ### 7.6. Ordem de execução em banco novo
 
@@ -232,8 +240,11 @@ As migrações estão localizadas em `database/migrations/`.
 5. `database/migrations/003_cadastro_responsavel.sql`
 6. `database/migrations/004_normalizacao_registros.sql`
 7. `database/migrations/005_validacao_coren.sql`
+8. `database/migrations/006_controle_acesso.sql`
 
 A extensão `pgcrypto` deve estar disponível no PostgreSQL.
+
+A migração 006 atribui perfis iniciais de enfermeiro ou técnico aos registros existentes. A criação inicial de uma conta TI e a designação de enfermeiros-chefes exigem provisionamento administrativo autorizado no banco, com senha armazenada por hash bcrypt, sem credenciais fixas no código. A migração não cria automaticamente uma conta TI nem delega tarefas antigas.
 
 ### 7.7. Atualização de banco existente
 
@@ -271,7 +282,6 @@ O Ponto Vital disponibiliza uma API REST desenvolvida com Express e TypeScript, 
 |---|---|---|
 | GET | `/api/status` | Verificar a disponibilidade do servidor. |
 | POST | `/api/login` | Autenticar o profissional e iniciar uma sessão. |
-| POST | `/api/cadastro` | Cadastrar um profissional em ambiente de desenvolvimento. |
 | POST | `/api/logout` | Encerrar a sessão e remover o cookie de autenticação. |
 
 ### 8.2. Rotas protegidas
@@ -280,10 +290,13 @@ O Ponto Vital disponibiliza uma API REST desenvolvida com Express e TypeScript, 
 |---|---|---|
 | GET | `/api/sessao` | Consultar os dados do profissional autenticado. |
 | GET | `/api/alas` | Listar as alas hospitalares. |
-| GET | `/api/tarefas` | Listar tarefas assistenciais. |
-| POST | `/api/tarefas` | Cadastrar uma tarefa assistencial. |
-| PATCH | `/api/tarefas/:id/concluir` | Registrar a conclusão de uma tarefa. |
-| PATCH | `/api/internacoes/:id/desfecho` | Registrar alta por recuperação ou óbito. |
+| GET | `/api/tarefas` | Listar tarefas conforme o perfil e a delegação. |
+| POST | `/api/cadastro` | Cadastro interno por ADM/TI ou chefe, com autorização do TI. |
+| GET | `/api/profissionais` | Listar profissionais ativos disponíveis para delegação (chefe). |
+| PATCH | `/api/tarefas/:id/delegar` | Delegar tarefa pendente (chefe). |
+| POST | `/api/tarefas` | Cadastrar uma tarefa assistencial (chefe). |
+| PATCH | `/api/tarefas/:id/concluir` | Concluir tarefa própria delegada (enfermeiro ou técnico). |
+| PATCH | `/api/internacoes/:id/desfecho` | Registrar alta por recuperação ou óbito (chefe). |
 
 ### 8.3. Autenticação
 
@@ -309,6 +322,9 @@ O endpoint `POST /api/cadastro` recebe os seguintes campos:
 - `senha`
 - `turno`
 - `categoria`
+- `perfil`
+- `usuarioTI`
+- `senhaTI`
 
 O campo `usuario` pode ser enviado como uma string vazia quando não informado.
 
@@ -316,7 +332,9 @@ A senha deve possuir pelo menos oito caracteres, respeitando o limite de 72 byte
 
 O cadastro verifica as restrições de unicidade do COREN, e-mail e usuário.
 
-O cadastro público é bloqueado quando `NODE_ENV=production`.
+O cadastro público é bloqueado em todos os ambientes. O cadastro interno exige sessão de ADM/TI ou enfermeiro-chefe e credenciais válidas de um administrador ativo. Somente ADM/TI pode cadastrar outro enfermeiro-chefe. O cadastro interno está habilitado no código também em produção, sem homologação de implantação real.
+
+A autorização e a inserção ocorrem em uma única instrução SQL. São registrados `cadastrado_por`, `autorizado_por` e `autorizado_em`. Cinco falhas de autorização em uma janela de quinze minutos bloqueiam novas tentativas por autor, IP ou usuário TI; autorizações bem-sucedidas liberam a reserva do contador. O contador é mantido em memória.
 
 A recuperação de senha permanece administrativa.
 
@@ -331,7 +349,8 @@ O endpoint `POST /api/tarefas` recebe os seguintes campos obrigatórios:
 | `horario_limite` | Horário no formato HH:MM. |
 | `ala_id` | Identificador da ala hospitalar. |
 | `prioridade` | Baixa, Normal, Média ou Alta. |
-| `responsavel` | Identificação textual do responsável. |
+| `responsavel` | Identificação textual do responsável (campo exigido; o servidor utiliza o nome do profissional delegado). |
+| `delegado_para` | ID de enfermeiro ou técnico ativo. |
 
 Campos adicionais:
 
@@ -354,7 +373,7 @@ O endpoint `GET /api/tarefas` aceita parâmetros opcionais de consulta.
 
 | Exemplo | Finalidade |
 |---|---|
-| `/api/tarefas` | Listar todas as tarefas. |
+| `/api/tarefas` | Listar tarefas acessíveis ao perfil autenticado. |
 | `/api/tarefas?ala_id=1` | Filtrar pela ala de ID 1. |
 | `/api/tarefas?concluida=true` | Listar tarefas concluídas. |
 | `/api/tarefas?concluida=false` | Listar tarefas pendentes. |
@@ -368,7 +387,7 @@ A interface utiliza essas informações para apresentar os indicadores e os filt
 
 O endpoint `PATCH /api/tarefas/:id/concluir` atualiza o campo `concluida` para `true`.
 
-A operação é permitida para tarefas vinculadas a situações de internação Internado ou Em Alta.
+A operação é permitida somente ao enfermeiro ou técnico delegado, para tarefas pendentes vinculadas a internações em situação Internado ou Em Alta. Registra `concluido_por` e `concluido_em`.
 
 ### 8.8. Encerramento de internações
 
@@ -377,7 +396,7 @@ O endpoint `PATCH /api/internacoes/:id/desfecho` recebe o campo `status`, permit
 - Alta por recuperação.
 - Óbito.
 
-A operação registra a data, o horário e o profissional autenticado responsável pelo encerramento.
+A operação é restrita ao enfermeiro-chefe e registra a data, o horário e o profissional autenticado responsável pelo encerramento.
 
 As tarefas vinculadas são preservadas, sem marcar automaticamente os cuidados pendentes como concluídos.
 
@@ -396,7 +415,7 @@ Não existe reversão de desfecho pela interface nesta versão.
 | 403 | Acesso proibido. |
 | 404 | Recurso não encontrado. |
 | 409 | Conflito de dados ou duplicidade. |
-| 429 | Limite de tentativas de autenticação atingido. |
+| 429 | Limite de tentativas de autenticação ou autorização atingido. |
 | 500 | Erro interno do servidor. |
 | 503 | Serviço temporariamente indisponível. |
 
@@ -411,9 +430,27 @@ Não existe reversão de desfecho pela interface nesta versão.
 - Limitação de dez tentativas de login por IP em quinze minutos.
 - Bloqueio de requisições identificadas como cross-site pelo cabeçalho Sec-Fetch-Site.
 - Invalidação da sessão após logout.
-- Bloqueio do cadastro público em ambiente de produção.
+- Bloqueio do cadastro público em todos os ambientes.
+- Controle de perfil no backend e autorização administrativa obrigatória.
+- Limite de cinco falhas de autorização TI em quinze minutos.
+- Auditoria de cadastro, delegação e conclusão.
 
 Os principais fluxos da API foram validados durante a homologação funcional de 08/12/2026, em ambiente acadêmico.
+
+### 8.11. Matriz de permissões
+
+| Operação | ADM/TI | Chefe | Enfermeiro | Técnico |
+|---|---|---|---|---|
+| Visualizar tarefas | Todas | Todas | Delegadas | Delegadas |
+| Cadastro de enfermeiro ou técnico com autorização TI | Sim | Sim | Não | Não |
+| Cadastro de chefe com autorização TI | Sim | Não | Não | Não |
+| Criar leito/tarefa e delegar | Não | Sim | Não | Não |
+| Concluir tarefa própria | Não | Não | Sim | Sim |
+| Registrar desfecho | Não | Sim | Não | Não |
+| Ocultar cartão concluído (apenas visual) | Não | Sim | Não | Não |
+| Configurações | Sim | Não | Não | Não |
+
+Os quatro perfis podem navegar pelas telas assistenciais, respeitando o escopo de dados da API. A seleção de profissionais para delegação agrupa enfermeiros e técnicos ativos e apresenta seus turnos, sem restringir a lista a um único turno. A delegação de tarefa pendente utiliza `PATCH /api/tarefas/:id/delegar` com `delegado_para` (ID numérico), registrando `delegado_por` e `delegado_em`. A ocultação de cartões não exclui dados nem altera indicadores e é reiniciada na troca de sessão.
 
 ## 9. Instalação e execução
 
@@ -456,6 +493,7 @@ Conecte-se ao banco criado e execute os scripts SQL na seguinte ordem:
 5. `database/migrations/003_cadastro_responsavel.sql`
 6. `database/migrations/004_normalizacao_registros.sql`
 7. `database/migrations/005_validacao_coren.sql`
+8. `database/migrations/006_controle_acesso.sql`
 
 **Atenção:** o arquivo `schema.sql` contém comandos de exclusão de tabelas.
 
@@ -530,7 +568,7 @@ O front-end deve ser acessado através do servidor Express, evitando abrir diret
 
 Utilize um profissional previamente cadastrado no PostgreSQL ou uma conta de demonstração disponibilizada pelo seed.
 
-As credenciais de demonstração são destinadas exclusivamente aos testes acadêmicos.
+As credenciais de demonstração são destinadas exclusivamente aos testes acadêmicos. Para cadastrar profissionais ou delegar atividades, providencie previamente os perfis administrativos autorizados conforme a seção 7.6. O turno inicial é obtido do cadastro, não da tela de login.
 
 ## 10. Homologação funcional
 
@@ -605,7 +643,37 @@ Foram validados os principais fluxos de autenticação, cadastro, acompanhamento
 
 A homologação funcional não representa uma auditoria completa de segurança, desempenho ou conformidade regulatória.
 
-A expiração de sessão após oito horas está implementada, mas não foi validada mediante espera contínua desse período durante os testes registrados.
+A expiração de sessão após oito horas foi validada posteriormente por simulação controlada, conforme a seção 10.7, sem espera contínua desse período.
+
+### 10.7. Homologação complementar de segurança — 09/12/2026
+
+Ambiente: clone local isolado e banco `ponto_vital_seguranca`, com dados fictícios. A versão original e suas credenciais foram preservadas.
+
+| Cenário | Resultado |
+|---|---|
+| Compilação do backend e verificação TypeScript do frontend | Aprovado |
+| Acesso sem sessão a tarefas, cadastro e profissionais | Aprovado: três respostas HTTP 401 |
+| Seis cadastros válidos em menos de quinze minutos | Aprovado; auditoria confirmada no banco |
+| Bloqueio de autorizações inválidas | Aprovado: bloqueio HTTP 429 e liberação após expiração confirmados |
+| Delegação, filtro por responsável e conclusão de tarefas | Validação funcional realizada |
+| Ocultação de cartões concluídos e configurações por perfil | Validação visual realizada |
+| Alta e óbito pelo chefe | Aprovado; persistência e auditoria confirmadas |
+| Ausência dos botões de desfecho para enfermeiro e técnico | Confirmada pelo responsável pelos testes |
+| Competência clínica automática por procedimento | Fora do escopo acadêmico |
+
+### Resultado dos testes complementares
+
+| Teste | Cenário | Resultado |
+|---|---|---|
+| PEND-01 | Permissões da API nos quatro perfis — 23 verificações | Aprovado |
+| PEND-02 | Bloqueio de autorizações inválidas — HTTP 429 | Aprovado |
+| PEND-03 | Liberação após expiração do bloqueio | Aprovado |
+| PEND-04 | Expiração da sessão de oito horas por simulação controlada | Aprovado |
+| PEND-05 | HTTPS e segurança do cookie em modo de produção via túnel privado | Aprovado |
+| PEND-06 | Acesso direto às telas restritas — oito verificações | Aprovado |
+| PEND-07 | Auditoria de delegação e conclusão no PostgreSQL | Aprovado |
+
+**Resultado: 7 de 7 testes complementares aprovados — 100% no escopo acadêmico definido.**
 
 ## 11. Organização do desenvolvimento
 
@@ -657,7 +725,11 @@ https://github.com/EnfermagemFlow/Ponto-Vital
 - [x] Documentação dos endpoints da API.
 - [x] Relatório final de homologação.
 - [x] Revisão final de segurança e arquivos para publicação.
-- [x] Publicação da versão final no GitHub.
+- [x] Publicação da versão original homologada no GitHub.
+- [x] Implementação local do controle de acesso e autorização administrativa.
+- [x] Migração 006 aplicada ao banco isolado de testes.
+- [x] Conclusão dos testes complementares de segurança.
+- [ ] Publicação da atualização de segurança no GitHub.
 
 ## 13. Segurança e limitações
 
@@ -666,8 +738,8 @@ O Ponto Vital foi desenvolvido para fins acadêmicos e utiliza dados de demonstr
 Antes de qualquer utilização em um ambiente real, seriam necessárias etapas adicionais, incluindo:
 
 - Auditoria de segurança da aplicação.
-- Configuração de HTTPS.
-- Controle de acesso baseado em funções e permissões.
+- Configuração definitiva de HTTPS para uma eventual implantação real.
+- Revisão e testes completos do controle de acesso baseado em funções e permissões já implementado.
 - Gestão segura das contas profissionais.
 - Processo seguro de recuperação de senha.
 - Política de backup e recuperação.
@@ -677,7 +749,9 @@ Antes de qualquer utilização em um ambiente real, seriam necessárias etapas a
 - Avaliação de conformidade com a Lei Geral de Proteção de Dados (LGPD).
 - Validação das regras assistenciais por profissionais qualificados.
 
-As sessões armazenadas em memória são invalidadas após o reinício do servidor.
+As sessões e os contadores de tentativas armazenados em memória são reiniciados com o servidor. A configuração de turno pelo ADM no menu de perfil é local e não atualiza permanentemente o cadastro.
+
+A delegação é responsabilidade do enfermeiro-chefe, respeitando as competências profissionais e a supervisão aplicável. O sistema não valida automaticamente a complexidade clínica de cada procedimento.
 
 Registros legados podem apresentar limitações nos dados históricos de encerramento e devem ser revisados antes de qualquer utilização fora do ambiente acadêmico.
 
@@ -706,4 +780,6 @@ O sistema não se destina à utilização clínica em ambientes hospitalares rea
 
 **Projeto 05 — Homologação funcional concluída em 08/12/2026.**
 
-**Resultado final: 9 de 9 cenários aprovados — 100%.**
+**Resultado da homologação original: 9 de 9 cenários aprovados — 100%.**
+
+**Atualização de segurança de 09/12/2026: 7 de 7 testes complementares aprovados — 100% no escopo acadêmico.**

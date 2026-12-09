@@ -1,3 +1,4 @@
+
 /*
   Arquivo principal do servidor.
   Responsável por inicializar a aplicação, configurar
@@ -5,7 +6,7 @@
 */
 
 import express, { Request, Response } from 'express';
-import { entrar, sair, exigirSessao, cadastrar } from './controllers/autenticacaoControlador';
+import { entrar, sair, exigirSessao, exigirPerfil, cadastrar, listarProfissionais } from './controllers/autenticacaoControlador';
 import path from 'path';
 import dotenv from 'dotenv';
 import alasRotas from './routers/alasRotas';
@@ -37,11 +38,29 @@ app.get('/api/status', (_req: Request, res: Response) => {
 
 // Registra as rotas
 app.post('/api/login', entrar);
-app.post('/api/cadastro', cadastrar);
 app.post('/api/logout', sair);
+
+// Proteção das rotas por sessão autenticada
 app.use('/api', exigirSessao);
+
 app.get('/api/sessao', (_req, res) => res.json(res.locals.profissional));
+
+// Cadastro restrito ao administrador e enfermeiro-chefe
+app.post(
+  '/api/cadastro',
+  exigirPerfil('admin', 'enfermeiro_chefe'),
+  cadastrar
+);
+
+// Profissionais disponíveis para delegação.
+app.get(
+  '/api/profissionais',
+  exigirPerfil('enfermeiro_chefe'),
+  listarProfissionais
+);
+
 app.use('/api', alasRotas);
+
 // Rotas da API
 app.use('/api', tarefasRotas);
 

@@ -66,23 +66,13 @@
         </footer>
       </aside>
 
-      <!-- Painel Direito: Formulário de Autenticação & Cadastro de Responsáveis -->
+      <!-- Painel Direito: Formulário de Autenticação -->
       <div class="login-painel">
         <header class="login-painel__cabecalho">
           <span class="login-painel__etiqueta">ACESSO RESTRITO À EQUIPE</span>
           <h2>Autenticação do Plantão</h2>
           <p>Digite seu e-mail institucional, usuário ou COREN cadastrado.</p>
         </header>
-
-        <!-- Alternância entre Login e Novo Cadastro -->
-        <div class="login-abas" role="tablist" aria-label="Modo de acesso">
-          <button type="button" id="aba-entrar" class="login-aba login-aba--ativa" role="tab" aria-selected="true" aria-controls="painel-entrar">
-            Entrar no Plantão
-          </button>
-          <button type="button" id="aba-cadastrar" class="login-aba" role="tab" aria-selected="false" aria-controls="painel-cadastrar">
-            + Cadastrar Responsável
-          </button>
-        </div>
 
         <!-- Formulário 1: Entrar no Sistema -->
         <form id="painel-entrar" class="login-form" novalidate>
@@ -114,14 +104,6 @@
             </div>
           </div>
 
-          <div class="campo">
-            <label for="login-turno">Turno de Atuação</label>
-            <select id="login-turno" name="turno">
-              <option value="Plantão Diurno (07:00 - 19:00)">Plantão Diurno (07:00 - 19:00)</option>
-              <option value="Plantão Noturno (19:00 - 07:00)">Plantão Noturno (19:00 - 07:00)</option>
-            </select>
-          </div>
-
           <p id="login-erro" class="erro-form" role="alert"></p>
           <button type="button" id="btn-redefinir-senha" class="btn-redefinir-senha" hidden>Solicitar redefinição ao administrador</button>
 
@@ -142,58 +124,6 @@
           </div>
         </form>
 
-        <!-- Formulário 2: Cadastrar Novo Responsável -->
-        <form id="painel-cadastrar" class="login-form" novalidate hidden>
-          <div class="campo">
-            <label for="cad-nome">Nome Completo do Responsável</label>
-            <input type="text" id="cad-nome" required placeholder="Ex.: Enf. Lucas Martins">
-          </div>
-
-          <div class="campo-linha">
-            <div class="campo">
-              <label for="cad-coren">Registro COREN</label>
-              <input type="text" id="cad-coren" required placeholder="Ex.: COREN 518.230">
-            </div>
-            <div class="campo campo--pequeno">
-              <label for="cad-sigla">Iniciais</label>
-              <input type="text" id="cad-sigla" maxlength="3" placeholder="Auto">
-            </div>
-          </div>
-
-          <div class="campo-linha">
-            <div class="campo">
-              <label for="cad-usuario">Usuário (opcional)</label>
-              <input type="text" id="cad-usuario" autocomplete="off" placeholder="Ex.: lucas">
-            </div>
-            <div class="campo">
-              <label for="cad-senha">Criar Senha</label>
-              <input type="password" id="cad-senha" required autocomplete="new-password" placeholder="Mín. 8 caracteres">
-            </div>
-          </div>
-
-          <div class="campo">
-            <label for="cad-email">E-mail institucional</label>
-            <input type="email" id="cad-email" required maxlength="120">
-          </div>
-          <div class="campo">
-            <label for="cad-categoria">Categoria profissional</label>
-            <select id="cad-categoria"><option>Enfermeiro(a)</option><option>Técnico(a) de Enfermagem</option></select>
-          </div>
-          <div class="campo">
-            <label for="cad-turno">Turno Padrão</label>
-            <select id="cad-turno">
-              <option value="Plantão Diurno (07:00 - 19:00)">Plantão Diurno (07:00 - 19:00)</option>
-              <option value="Plantão Noturno (19:00 - 07:00)">Plantão Noturno (19:00 - 07:00)</option>
-            </select>
-          </div>
-
-          <p id="cad-erro" class="erro-form" role="alert"></p>
-
-          <button type="submit" class="btn-login-entrar">
-            <span>Cadastrar e Iniciar Plantão</span>
-            <span aria-hidden="true">→</span>
-          </button>
-        </form>
       </div>
 
     </div>
@@ -229,6 +159,10 @@
         <a href="#relatorios" data-tela="relatorios" class="menu__item">
           <svg class="menu__icone" viewBox="0 0 20 20" aria-hidden="true"><path d="M4.5 16V9.5M9.8 16V4.5M15.1 16v-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
           <span>Relatórios</span>
+        </a>
+        <a href="#cadastrar-profissional" data-tela="cadastrar-profissional" class="menu__item" hidden>
+          <svg class="menu__icone" viewBox="0 0 20 20" aria-hidden="true"><circle cx="7.5" cy="6.5" r="2.6" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M3 16c0-2.4 2-4.2 4.5-4.2s4.5 1.8 4.5 4.2M15 7v6M12 10h6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+          <span>Cadastrar Profissional</span>
         </a>
         <a href="#configuracoes" data-tela="configuracoes" class="menu__item">
           <svg class="menu__icone" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="2.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M10 3v1.8M10 15.2V17M3 10h1.8M15.2 10H17M5.1 5.1l1.3 1.3M13.6 13.6l1.3 1.3M14.9 5.1l-1.3 1.3M6.4 13.6l-1.3 1.3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
@@ -319,7 +253,7 @@
                   <span>⚙️ Configurações do Painel</span>
                 </button>
                 <button type="button" id="btn-perfil-trocar" class="perfil-acao">
-                  <span>👥 Trocar ou Cadastrar Responsável</span>
+                  <span>👥 Trocar Responsável</span>
                 </button>
                 <button type="button" id="btn-perfil-sair" class="perfil-acao perfil-acao--sair">
                   <span>🚪 Encerrar Sessão (Sair)</span>
@@ -352,6 +286,7 @@
         <a href="#visao-geral" data-tela="visao-geral" class="menu-mobile__item">Visão Geral</a>
         <a href="#pacientes" data-tela="pacientes" class="menu-mobile__item">Pacientes</a>
         <a href="#relatorios" data-tela="relatorios" class="menu-mobile__item">Relatórios</a>
+        <a href="#cadastrar-profissional" data-tela="cadastrar-profissional" class="menu-mobile__item" hidden>Cadastrar Profissional</a>
         <a href="#configuracoes" data-tela="configuracoes" class="menu-mobile__item">Configurações</a>
       </nav>
 
@@ -599,7 +534,91 @@
         </footer>
       </section>
 
-      <!-- ===== TELA 5: CONFIGURAÇÕES ===== -->
+      <!-- ===== TELA 5: CADASTRAR PROFISSIONAL ===== -->
+      <section id="tela-cadastrar-profissional" class="tela" aria-labelledby="titulo-cadastrar-profissional" hidden>
+        <header class="tela__cabecalho">
+          <h2 id="titulo-cadastrar-profissional" class="tela__titulo">Cadastrar Profissional</h2>
+          <p class="tela__sub">Cadastro de profissionais mediante autorização administrativa do TI.</p>
+        </header>
+
+        <form id="painel-cadastrar" class="bloco form-config login-form" novalidate>
+          <div class="campo">
+            <label for="cad-nome">Nome Completo do Responsável</label>
+            <input type="text" id="cad-nome" required placeholder="Ex.: Enf. Lucas Martins">
+          </div>
+
+          <div class="campo-linha">
+            <div class="campo">
+              <label for="cad-coren">Registro COREN</label>
+              <input type="text" id="cad-coren" required placeholder="Ex.: COREN 518.230">
+            </div>
+            <div class="campo campo--pequeno">
+              <label for="cad-sigla">Iniciais</label>
+              <input type="text" id="cad-sigla" maxlength="3" placeholder="Auto">
+            </div>
+          </div>
+
+          <div class="campo-linha">
+            <div class="campo">
+              <label for="cad-usuario">Usuário (opcional)</label>
+              <input type="text" id="cad-usuario" autocomplete="off" placeholder="Ex.: lucas">
+            </div>
+            <div class="campo">
+              <label for="cad-senha">Criar Senha</label>
+              <input type="password" id="cad-senha" required autocomplete="new-password" placeholder="Mín. 8 caracteres">
+            </div>
+          </div>
+
+          <div class="campo">
+            <label for="cad-email">E-mail institucional</label>
+            <input type="email" id="cad-email" required maxlength="120">
+          </div>
+          <div class="campo">
+            <label for="cad-categoria">Categoria profissional</label>
+            <select id="cad-categoria"><option>Enfermeiro(a)</option><option value="enfermeiro_chefe" hidden disabled>Enfermeiro(a)-chefe</option><option>Técnico(a) de Enfermagem</option></select>
+          </div>
+          <div class="campo">
+            <label for="cad-turno">Turno Padrão</label>
+            <select id="cad-turno">
+              <option value="Plantão Diurno (07:00 - 19:00)">Plantão Diurno (07:00 - 19:00)</option>
+              <option value="Plantão Noturno (19:00 - 07:00)">Plantão Noturno (19:00 - 07:00)</option>
+            </select>
+          </div>
+
+          <div class="campo">
+            <label for="cad-perfil">Perfil de acesso</label>
+            <select id="cad-perfil" required>
+              <option value="enfermeiro">Enfermeiro(a)</option>
+              <option value="tecnico">Técnico(a) de Enfermagem</option>
+              <option value="enfermeiro_chefe">Enfermeiro(a)-chefe</option>
+            </select>
+          </div>
+
+          <!-- Autorização administrativa do TI -->
+          <h3>Autorização do TI</h3>
+          <div class="campo">
+            <label for="cad-usuario-ti">Usuário do TI</label>
+            <input type="text" id="cad-usuario-ti" required autocomplete="off">
+          </div>
+          <div class="campo">
+            <label for="cad-senha-ti">Senha do TI</label>
+            <div class="login-input-icone login-senha-wrap">
+              <input type="password" id="cad-senha-ti" required autocomplete="off">
+              <button type="button" id="btn-ver-senha-ti" class="btn-ver-senha" aria-label="Mostrar ou ocultar senha do TI" aria-pressed="false">Mostrar</button>
+            </div>
+          </div>
+
+          <p id="cad-msg" class="config-msg" role="status" aria-live="polite"></p>
+          <p id="cad-erro" class="erro-form" role="alert"></p>
+
+          <button type="submit" class="btn-login-entrar">
+            <span>Cadastrar Profissional</span>
+            <span aria-hidden="true">→</span>
+          </button>
+        </form>
+      </section>
+
+      <!-- ===== TELA 6: CONFIGURAÇÕES ===== -->
       <section id="tela-configuracoes" class="tela" aria-labelledby="titulo-configuracoes" hidden>
         <header class="tela__cabecalho">
           <h2 id="titulo-configuracoes" class="tela__titulo">Configurações</h2>

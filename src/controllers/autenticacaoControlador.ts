@@ -84,7 +84,7 @@ export async function entrar(req: Request, res: Response) {
         // A senha informada é comparada com o hash armazenado.
         // Os parâmetros $1 e $2 evitam a concatenação direta de SQL.
         const r = await pool.query(`
-            SELECT id, nome, coren, email, usuario, sigla, turno_padrao
+            SELECT id, nome, coren, email, usuario, sigla, turno_padrao, categoria, perfil
             FROM enfermeiros
             WHERE ativo
             AND (
@@ -168,7 +168,7 @@ export async function exigirSessao(
         // Verifica se o profissional continua ativo no banco.
         // Impede que profissionais desativados utilizem rotas protegidas.
         const r = await pool.query(`
-            SELECT id, nome, coren, email, usuario, sigla, turno_padrao
+            SELECT id, nome, coren, email, usuario, sigla, turno_padrao, categoria, perfil
             FROM enfermeiros
             WHERE id = $1 AND ativo
         `, [s.id]);
@@ -218,17 +218,16 @@ export function sair(req: Request, res: Response) {
 // CADASTRO DE RESPONSÁVEIS
 // ======================================================
 
-// Cadastro de teste do bootcamp.
-// Não habilitar cadastro público em produção.
-export async function cadastrar(req: Request, res: Response) {
+// Limita tentativas de autorização administrativa por usuário e IP.
+const tentativasTI = new Map<string, { n: number; ate: number }>();
 
-    // Bloqueia o cadastro público em ambiente de produção.
-    // Nesse ambiente, o cadastro deverá ser administrativo.
-    if (process.env.NODE_ENV === 'production') {
-        return res.status(403).json({
-            erro: 'Cadastro administrativo obrigatório em produção.'
-        });
+// Cadastro administrativo, sem substituir a sessão atual.
+export async function cadastrar(req: Request, res: Response) {
+    const autor = res.locals.profissional;
+    if (!autor || !['admin', 'enfermeiro_chefe'].includes(autor.perfil)) {
+        return res.status(403).json({ erro: 'Cadastro não autorizado.' });
     }
+
 
     // Recebe os dados enviados pelo formulário de cadastro.
     const {
@@ -239,7 +238,7 @@ export async function cadastrar(req: Request, res: Response) {
         sigla,
         senha,
         turno,
-        categoria
+        categoria, perfil, usuarioTI, senhaTI
     } = req.body ?? {};
 
     // Valida os campos obrigatórios, tipos e limites de caracteres.
@@ -276,66 +275,84 @@ export async function cadastrar(req: Request, res: Response) {
         });
     }
 
-    try {
+    // Impede elevação de privilégios e mantém categoria e perfil coerentes.
+    if (!['enfermeiro', 'tecnico', 'enfermeiro_chefe'].includes(perfil) ||
+        (perfil === 'enfermeiro_chefe' && autor.perfil !== 'admin') ||
+        (perfil === 'tecnico' ? categoria !== 'Técnico(a) de Enfermagem' : categoria !== 'Enfermeiro(a)')) {
+        return res.status(403).json({ erro: 'Perfil de cadastro não permitido.' });
+    }
+    if (typeof usuarioTI !== 'string' || !usuarioTI.trim() || usuarioTI.length > 120 ||
+        typeof senhaTI !== 'string' || !senhaTI || Buffer.byteLength(senhaTI) > 72) {
+        return res.status(400).json({ erro: 'Autorização da TI obrigatória.' });
+    }
 
-        // Insere o novo profissional na tabela enfermeiros.
-        // Utiliza parâmetros SQL para proteger a consulta.
-        // A senha é armazenada como hash bcrypt por meio do pgcrypto.
+    const agora = Date.now();
+    for (const [k, v] of tentativasTI) {
+        if (v.ate <= agora) tentativasTI.delete(k);
+    }
+    const chaves = [`autor:${autor.id}`, `ip:${req.ip ?? 'local'}`, `ti:${usuarioTI.trim().toLowerCase()}`];
+    if (chaves.some(k => (tentativasTI.get(k)?.n ?? 0) >= 5)) {
+        return res.status(429).json({ erro: 'Tente novamente mais tarde.' });
+    }
+    // Reserva tentativas para proteger contra requisições simultâneas.
+    const reservas = chaves.map(k => {
+        const t = tentativasTI.get(k) ?? { n: 0, ate: agora + 900000 };
+        t.n++;
+        tentativasTI.set(k, t);
+        return { k, t };
+    });
+
+    // Libera tentativas sem falha de autorização.
+    const liberarTentativa = (): void => {
+        for (const { k, t } of reservas) {
+            if (tentativasTI.get(k) !== t) continue;
+            t.n = Math.max(0, t.n - 1);
+            if (t.n === 0) tentativasTI.delete(k);
+        }
+    };
+
+    try {
+        // Valida a credencial individual de um administrador ativo e registra
+        // o cadastro e a autorização em uma única instrução SQL.
         const r = await pool.query(`
+            WITH ti AS (
+                SELECT id FROM enfermeiros
+                WHERE ativo AND perfil = 'admin'
+                  AND lower(usuario) = lower($10)
+                  AND senha_hash = crypt($11, senha_hash)
+                FOR SHARE
+            ), autor AS (
+                SELECT id FROM enfermeiros
+                WHERE id = $12 AND ativo
+                  AND (perfil = 'admin' OR (perfil = 'enfermeiro_chefe' AND $9 <> 'enfermeiro_chefe'))
+                FOR SHARE
+            )
             INSERT INTO enfermeiros (
-                nome,
-                coren,
-                email,
-                usuario,
-                sigla,
-                turno_padrao,
-                categoria,
-                senha_hash
+                nome, coren, email, usuario, sigla, turno_padrao,
+                categoria, senha_hash, perfil, cadastrado_por,
+                autorizado_por, autorizado_em
             )
-            VALUES (
-                $1, $2, $3, $4, $5, $6, $7,
-                crypt($8, gen_salt('bf', 10))
-            )
-            RETURNING
-                id, nome, coren, email,
-                usuario, sigla, turno_padrao
+            SELECT $1, $2, $3, $4, $5, $6, $7,
+                crypt($8, gen_salt('bf', 10)), $9, autor.id, ti.id, CURRENT_TIMESTAMP
+            FROM ti CROSS JOIN autor
+            RETURNING id, nome, coren, email, usuario, sigla, turno_padrao, categoria, perfil
         `, [
-            nome.trim(),
-            coren.trim(),
-            email.trim().toLowerCase(),
-            usuario.trim() || null,
-            sigla.toUpperCase(),
-            turno,
-            categoria,
-            senha
+            nome.trim(), coren.trim(), email.trim().toLowerCase(),
+            usuario.trim() || null, sigla.toUpperCase(), turno, categoria,
+            senha, perfil, usuarioTI.trim(), senhaTI, autor.id
         ]);
 
-        // Recupera os dados do profissional recém-cadastrado.
-        const p = r.rows[0];
+        if (r.rowCount !== 1) {
+            return res.status(403).json({ erro: 'Autorização administrativa inválida.' });
+        }
 
-        // Remove uma eventual sessão anterior.
-        sessoes.delete(token(req));
+        liberarTentativa();
 
-        // Gera um novo token de autenticação.
-        const novo = randomBytes(32).toString('hex');
-
-        // Cria automaticamente uma sessão de 8 horas,
-        // permitindo iniciar o plantão após o cadastro.
-        sessoes.set(novo, {
-            id: p.id,
-            exp: Date.now() + 8 * 3600000
-        });
-
-        // Envia o cookie de autenticação ao navegador.
-        res.cookie('pv_sessao', novo, {
-            ...cookie,
-            maxAge: 8 * 3600000
-        });
-
-        // Retorna o status 201, confirmando a criação do cadastro.
-        return res.status(201).json(p);
+        // Não cria sessão para o novo profissional.
+        return res.status(201).json(r.rows[0]);
 
     } catch (e) {
+        liberarTentativa();
 
         // ==================================================
         //  TRATAMENTO DE DUPLICIDADE DO COREN
@@ -373,6 +390,47 @@ export async function cadastrar(req: Request, res: Response) {
         // sem expor informações internas do banco.
         return res.status(503).json({
             erro: 'Cadastro indisponível.'
+        });
+    }
+}
+
+// Controle de acesso por perfil de usuário.
+export function exigirPerfil(...perfis: string[]) {
+    return (req: Request, res: Response, next: NextFunction) => {
+        const profissional = res.locals.profissional;
+
+        if (!profissional) {
+            return res.status(401).json({ erro: 'Sessão inválida.' });
+        }
+
+        if (!perfis.includes(profissional.perfil)) {
+            return res.status(403).json({
+                erro: 'Você não possui permissão para esta operação.'
+            });
+        }
+
+        next();
+    };
+}
+
+// Lista profissionais ativos disponíveis para delegação.
+export async function listarProfissionais(
+    _req: Request,
+    res: Response
+) {
+    try {
+        const resultado = await pool.query(`
+            SELECT id, nome, categoria, perfil, turno_padrao
+            FROM enfermeiros
+            WHERE ativo = TRUE
+            AND perfil IN ('enfermeiro', 'tecnico')
+            ORDER BY nome
+        `);
+
+        return res.json(resultado.rows);
+    } catch {
+        return res.status(503).json({
+            erro: 'Falha ao consultar profissionais.'
         });
     }
 }
