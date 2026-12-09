@@ -655,9 +655,9 @@ https://github.com/EnfermagemFlow/Ponto-Vital
 - [x] Documentação da arquitetura.
 - [x] Documentação do banco de dados e migrações.
 - [x] Documentação dos endpoints da API.
-- [ ] Relatório final de homologação.
-- [ ] Revisão final de segurança e arquivos para publicação.
-- [ ] Publicação da versão final no GitHub.
+- [x] Relatório final de homologação.
+- [x] Revisão final de segurança e arquivos para publicação.
+- [x] Publicação da versão final no GitHub.
 
 ## 13. Segurança e limitações
 
