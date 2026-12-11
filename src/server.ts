@@ -1,4 +1,3 @@
-
 /*
   Arquivo principal do servidor.
   Responsável por inicializar a aplicação, configurar
@@ -55,7 +54,7 @@ app.post(
 // Profissionais disponíveis para delegação.
 app.get(
   '/api/profissionais',
-  exigirPerfil('enfermeiro_chefe'),
+  exigirPerfil('admin', 'enfermeiro_chefe'),
   listarProfissionais
 );
 

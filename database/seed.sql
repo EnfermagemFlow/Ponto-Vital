@@ -25,9 +25,9 @@ crypt('RodrigoTeste@123', gen_salt('bf', 10)),
 crypt('VitorTeste@123', gen_salt('bf', 10)),
 'Enfermeiro(a)'),
 
-('Dayanngelles Frazão', 'COREN-CE 404404',
-'dayangeles@enfermagemflow.com',
-crypt('DayangelesTeste@123', gen_salt('bf', 10)),
+('Deyanngelles Frazão', 'COREN-CE 404404',
+'deyanngelles@enfermagemflow.com',
+crypt('Deyanngeles@123', gen_salt('bf', 10)),
 'Técnico(a) de Enfermagem'),
 
 ('Saulo Lima', 'COREN-CE 505505',

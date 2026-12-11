@@ -234,11 +234,11 @@ export const concluirTarefa = async (
     const query = `
       UPDATE tarefas_cuidado
       SET concluida = TRUE, concluido_por = $2, concluido_em = now()
-      WHERE id = $1 AND delegado_para = $2 AND NOT concluida AND status_paciente IN ('Internado','Em Alta')
+      WHERE id = $1 AND (delegado_para = $2 OR $3::boolean) AND NOT concluida AND status_paciente IN ('Internado','Em Alta')
       RETURNING *, data::text AS data, responsavel_turno AS responsavel
     `;
 
-    const resultado = await pool.query(query, [id, res.locals.profissional.id]);
+    const resultado = await pool.query(query, [id, res.locals.profissional.id, res.locals.profissional.perfil === 'admin']);
 
     if (resultado.rows.length === 0) {
       return res.status(404).json({

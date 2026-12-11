@@ -352,7 +352,7 @@ O banco original e suas credenciais foram preservados.
 | Requisito | Descrição | Resultado |
 |---|---|---|
 | RF05 | Autorização administrativa para cadastro de profissionais | Aprovado no escopo testado |
-| RF06 | Controle de acesso por perfil | Aprovado no escopo testado |
+| RF06 | Controle de acesso por perfil, com acesso integral do ADM/TI | Aprovado no escopo testado |
 | RF07 | Delegação individual de atividades assistenciais | Aprovado no escopo testado |
 
 ### 16.4. Validações funcionais complementares
@@ -364,7 +364,7 @@ O banco original e suas credenciais foram preservados.
 | Acesso à API sem sessão | HTTP 401 confirmado |
 | Cadastro interno autorizado | Aprovado |
 | Auditoria de seis cadastros | Aprovado |
-| Controle de acesso nos quatro perfis | Aprovado |
+| Controle de acesso nos quatro perfis, incluindo acesso integral do ADM/TI: criação, delegação, redelegação, conclusão, ocultação, alta, óbito, cadastro, configurações, relatórios e impressão | Aprovado conforme validação funcional do responsável técnico |
 | Delegação por categoria e turno | Aprovado |
 | Visualização das atividades delegadas | Aprovado |
 | Conclusão pelo profissional delegado | Aprovado |
@@ -538,8 +538,8 @@ de conclusão após o encerramento da internação.
 
 ### 16.14. Limitações e parecer técnico
 
-A delegação das atividades permanece sob responsabilidade
-do enfermeiro-chefe, respeitando as competências
+A delegação das atividades é permitida ao ADM/TI e ao
+enfermeiro-chefe, respeitando as competências
 profissionais e a supervisão aplicável.
 
 O sistema não realiza validação automática da competência

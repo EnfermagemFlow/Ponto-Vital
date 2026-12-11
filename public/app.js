@@ -257,13 +257,13 @@ function criarCard(tarefa, agora) {
     fechar.type = "button";
     fechar.setAttribute("aria-label", `Ocultar leito ${tarefa.leito}`);
     fechar.addEventListener("click", () => {
-        if (sessaoAtiva?.perfil !== "enfermeiro_chefe" || !tarefa.concluida)
+        if ((sessaoAtiva?.perfil !== "admin" && sessaoAtiva?.perfil !== "enfermeiro_chefe") || !tarefa.concluida)
             return;
         ocultos.add(tarefa.id);
         renderizar();
     });
     topo.append(tags);
-    if (sessaoAtiva?.perfil === "enfermeiro_chefe" && tarefa.concluida) {
+    if ((sessaoAtiva?.perfil === "admin" || sessaoAtiva?.perfil === "enfermeiro_chefe") && tarefa.concluida) {
         topo.append(fechar);
     }
     // Paciente + onda ECG
@@ -296,7 +296,7 @@ function criarCard(tarefa, agora) {
         checar.addEventListener("click", () => concluirTarefa(tarefa.id));
         acoes.append(checar);
     }
-    if (!tarefa.concluida && !tarefa.encerrada && sessaoAtiva?.perfil === "enfermeiro_chefe") {
+    if (!tarefa.concluida && !tarefa.encerrada && (sessaoAtiva?.perfil === "admin" || sessaoAtiva?.perfil === "enfermeiro_chefe")) {
         const delegar = criar("button", "btn-detalhes", "Delegar");
         delegar.type = "button";
         delegar.addEventListener("click", async () => {
@@ -500,7 +500,7 @@ function configurarFormulario() {
     seletor.required = true;
     antigo.replaceWith(seletor);
     const abrir = async () => {
-        if (sessaoAtiva?.perfil !== "enfermeiro_chefe")
+        if ((sessaoAtiva?.perfil !== "admin" && sessaoAtiva?.perfil !== "enfermeiro_chefe"))
             return;
         const sessao = sessaoAtiva;
         erro.textContent = "";
@@ -539,7 +539,7 @@ function configurarFormulario() {
     porId("btn-fechar-modal").addEventListener("click", () => dialogo.close());
     formulario.addEventListener("submit", async (evento) => {
         evento.preventDefault();
-        if (sessaoAtiva?.perfil !== "enfermeiro_chefe" || modoDemonstracao)
+        if ((sessaoAtiva?.perfil !== "admin" && sessaoAtiva?.perfil !== "enfermeiro_chefe") || modoDemonstracao)
             return;
         const sessao = sessaoAtiva;
         const dados = new FormData(formulario);
@@ -632,10 +632,10 @@ function podeCadastrar() {
     return sessaoAtiva?.perfil === "admin" || sessaoAtiva?.perfil === "enfermeiro_chefe";
 }
 function podeRegistrarDesfecho() {
-    return sessaoAtiva?.perfil === "enfermeiro_chefe";
+    return (sessaoAtiva?.perfil === "admin" || sessaoAtiva?.perfil === "enfermeiro_chefe");
 }
 function podeConcluir() {
-    return sessaoAtiva?.perfil === "enfermeiro" || sessaoAtiva?.perfil === "tecnico";
+    return sessaoAtiva?.perfil === "admin" || sessaoAtiva?.perfil === "enfermeiro" || sessaoAtiva?.perfil === "tecnico";
 }
 function telaPermitida(tela) {
     if (!sessaoAtiva)
@@ -649,7 +649,7 @@ function telaPermitida(tela) {
 function mostrarTela() {
     const solicitada = telaDaUrl();
     const atual = telaPermitida(solicitada) ? solicitada : sessaoAtiva?.perfil === "admin" ? "cadastrar-profissional" : "painel";
-    porId("btn-novo").hidden = sessaoAtiva?.perfil !== "enfermeiro_chefe";
+    porId("btn-novo").hidden = (sessaoAtiva?.perfil !== "admin" && sessaoAtiva?.perfil !== "enfermeiro_chefe");
     porId("btn-alertas").hidden = !sessaoAtiva;
     const administrador = sessaoAtiva?.perfil === "admin";
     porId("btn-perfil-config").hidden = !administrador;

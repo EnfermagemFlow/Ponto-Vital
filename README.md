@@ -292,11 +292,11 @@ O Ponto Vital disponibiliza uma API REST desenvolvida com Express e TypeScript, 
 | GET | `/api/alas` | Listar as alas hospitalares. |
 | GET | `/api/tarefas` | Listar tarefas conforme o perfil e a delegação. |
 | POST | `/api/cadastro` | Cadastro interno por ADM/TI ou chefe, com autorização do TI. |
-| GET | `/api/profissionais` | Listar profissionais ativos disponíveis para delegação (chefe). |
-| PATCH | `/api/tarefas/:id/delegar` | Delegar tarefa pendente (chefe). |
-| POST | `/api/tarefas` | Cadastrar uma tarefa assistencial (chefe). |
-| PATCH | `/api/tarefas/:id/concluir` | Concluir tarefa própria delegada (enfermeiro ou técnico). |
-| PATCH | `/api/internacoes/:id/desfecho` | Registrar alta por recuperação ou óbito (chefe). |
+| GET | `/api/profissionais` | Listar profissionais ativos disponíveis para delegação (ADM/TI ou chefe). |
+| PATCH | `/api/tarefas/:id/delegar` | Delegar tarefa pendente (ADM/TI ou chefe). |
+| POST | `/api/tarefas` | Cadastrar uma tarefa assistencial (ADM/TI ou chefe). |
+| PATCH | `/api/tarefas/:id/concluir` | Concluir qualquer tarefa pendente pelo ADM/TI ou tarefa própria delegada pelo enfermeiro ou técnico. |
+| PATCH | `/api/internacoes/:id/desfecho` | Registrar alta por recuperação ou óbito (ADM/TI ou chefe). |
 
 ### 8.3. Autenticação
 
@@ -387,7 +387,7 @@ A interface utiliza essas informações para apresentar os indicadores e os filt
 
 O endpoint `PATCH /api/tarefas/:id/concluir` atualiza o campo `concluida` para `true`.
 
-A operação é permitida somente ao enfermeiro ou técnico delegado, para tarefas pendentes vinculadas a internações em situação Internado ou Em Alta. Registra `concluido_por` e `concluido_em`.
+A operação é permitida ao ADM/TI, independentemente do profissional delegado, e ao enfermeiro ou técnico delegado, para tarefas pendentes vinculadas a internações em situação Internado ou Em Alta. Registra `concluido_por` e `concluido_em`.
 
 ### 8.8. Encerramento de internações
 
@@ -396,7 +396,7 @@ O endpoint `PATCH /api/internacoes/:id/desfecho` recebe o campo `status`, permit
 - Alta por recuperação.
 - Óbito.
 
-A operação é restrita ao enfermeiro-chefe e registra a data, o horário e o profissional autenticado responsável pelo encerramento.
+A operação é permitida ao ADM/TI e ao enfermeiro-chefe e registra a data, o horário e o profissional autenticado responsável pelo encerramento.
 
 As tarefas vinculadas são preservadas, sem marcar automaticamente os cuidados pendentes como concluídos.
 
@@ -444,13 +444,13 @@ Os principais fluxos da API foram validados durante a homologação funcional de
 | Visualizar tarefas | Todas | Todas | Delegadas | Delegadas |
 | Cadastro de enfermeiro ou técnico com autorização TI | Sim | Sim | Não | Não |
 | Cadastro de chefe com autorização TI | Sim | Não | Não | Não |
-| Criar leito/tarefa e delegar | Não | Sim | Não | Não |
-| Concluir tarefa própria | Não | Não | Sim | Sim |
-| Registrar desfecho | Não | Sim | Não | Não |
-| Ocultar cartão concluído (apenas visual) | Não | Sim | Não | Não |
+| Criar leito/tarefa e delegar | Sim | Sim | Não | Não |
+| Concluir tarefas | Todas as pendentes | Não | Delegadas | Delegadas |
+| Registrar desfecho | Sim | Sim | Não | Não |
+| Ocultar cartão concluído (apenas visual) | Sim | Sim | Não | Não |
 | Configurações | Sim | Não | Não | Não |
 
-Os quatro perfis podem navegar pelas telas assistenciais, respeitando o escopo de dados da API. A seleção de profissionais para delegação agrupa enfermeiros e técnicos ativos e apresenta seus turnos, sem restringir a lista a um único turno. A delegação de tarefa pendente utiliza `PATCH /api/tarefas/:id/delegar` com `delegado_para` (ID numérico), registrando `delegado_por` e `delegado_em`. A ocultação de cartões não exclui dados nem altera indicadores e é reiniciada na troca de sessão.
+Por consenso da equipe, o ADM/TI possui acesso integral às funcionalidades existentes do sistema, sem restrições por perfil, preservando a autenticação, as validações e a auditoria. Os quatro perfis podem navegar pelas telas assistenciais, respeitando o escopo de dados da API. A seleção de profissionais para delegação agrupa enfermeiros e técnicos ativos e apresenta seus turnos, sem restringir a lista a um único turno. A delegação de tarefa pendente utiliza `PATCH /api/tarefas/:id/delegar` com `delegado_para` (ID numérico), registrando `delegado_por` e `delegado_em`. A ocultação de cartões não exclui dados nem altera indicadores e é reiniciada na troca de sessão.
 
 ## 9. Instalação e execução
 
@@ -665,7 +665,7 @@ Ambiente: clone local isolado e banco `ponto_vital_seguranca`, com dados fictíc
 
 | Teste | Cenário | Resultado |
 |---|---|---|
-| PEND-01 | Permissões da API nos quatro perfis — 23 verificações | Aprovado |
+| PEND-01 | Permissões da API nos quatro perfis — 23 verificações originais; acesso integral do ADM/TI validado funcionalmente pelo responsável técnico | Aprovado |
 | PEND-02 | Bloqueio de autorizações inválidas — HTTP 429 | Aprovado |
 | PEND-03 | Liberação após expiração do bloqueio | Aprovado |
 | PEND-04 | Expiração da sessão de oito horas por simulação controlada | Aprovado |
@@ -751,7 +751,7 @@ Antes de qualquer utilização em um ambiente real, seriam necessárias etapas a
 
 As sessões e os contadores de tentativas armazenados em memória são reiniciados com o servidor. A configuração de turno pelo ADM no menu de perfil é local e não atualiza permanentemente o cadastro.
 
-A delegação é responsabilidade do enfermeiro-chefe, respeitando as competências profissionais e a supervisão aplicável. O sistema não valida automaticamente a complexidade clínica de cada procedimento.
+A delegação é permitida ao ADM/TI e ao enfermeiro-chefe, respeitando as competências profissionais e a supervisão aplicável. O sistema não valida automaticamente a complexidade clínica de cada procedimento.
 
 Registros legados podem apresentar limitações nos dados históricos de encerramento e devem ser revisados antes de qualquer utilização fora do ambiente acadêmico.
 

@@ -99,7 +99,7 @@ O sistema permanece destinado ao ambiente acadêmico, não estando homologado pa
 
 Implementação de quatro perfis de acesso:
 
-- ADM/TI: administração, cadastro e configurações.
+- ADM/TI: acesso integral às funcionalidades existentes, sem restrições por perfil.
 - Enfermeiro-chefe: cadastro autorizado, criação de tarefas,
   delegação, supervisão e registro de desfechos.
 - Enfermeiro: visualização e conclusão das próprias atividades.
@@ -124,25 +124,25 @@ As permissões são controladas no front-end e no back-end.
 
 ### 3. Delegação de atividades
 
-- Criação de tarefas restrita ao enfermeiro-chefe.
+- Criação de tarefas permitida ao ADM/TI e ao enfermeiro-chefe.
 - Delegação individual para profissionais ativos.
 - Organização dos profissionais por categoria e turno.
 - Visualização restrita às atividades delegadas para
   enfermeiros e técnicos.
 - Registro do responsável e horário da delegação.
 - Registro do responsável e horário da conclusão.
-- ADM/TI com acesso assistencial somente para consulta.
+- ADM/TI com acesso integral às funcionalidades assistenciais, incluindo criação, delegação, conclusão de tarefas e registro de desfechos.
 
 ### 4. Melhorias na interface
 
 - Preservação da identidade visual original.
 - Cadastro profissional integrado ao menu interno.
 - Configurações restritas ao ADM/TI.
-- Botão de ocultação de tarefas concluídas exclusivo
-  do enfermeiro-chefe.
+- Botão de ocultação de tarefas concluídas disponível
+  ao ADM/TI e ao enfermeiro-chefe.
 - Ocultação sem exclusão de registros ou alteração
   dos indicadores.
-- Botões de alta e óbito exclusivos do enfermeiro-chefe.
+- Botões de alta e óbito disponíveis ao ADM/TI e ao enfermeiro-chefe.
 
 ### 5. Banco de dados
 
@@ -164,7 +164,7 @@ preservando o banco original e suas credenciais.
 
 - Validação obrigatória de sessão nas rotas protegidas.
 - Controle de permissões por perfil.
-- Restrição de tarefas por profissional delegado.
+- Restrição de tarefas por profissional delegado para enfermeiros e técnicos, com acesso integral do ADM/TI.
 - Validação de profissionais ativos.
 - Consultas SQL parametrizadas.
 - Limitação de tentativas de autorização administrativa.
@@ -194,7 +194,7 @@ preservando o banco original e suas credenciais.
 
 | Teste | Validação | Resultado |
 |---|---|---|
-| PEND-01 | Permissões da API nos quatro perfis — 23 verificações | Aprovado |
+| PEND-01 | Permissões da API nos quatro perfis — 23 verificações originais; acesso integral do ADM/TI validado funcionalmente pelo responsável técnico | Aprovado |
 | PEND-02 | Bloqueio de autorizações inválidas — HTTP 429 | Aprovado |
 | PEND-03 | Liberação após expiração do bloqueio | Aprovado |
 | PEND-04 | Expiração da sessão por simulação controlada | Aprovado |
@@ -216,7 +216,7 @@ Não existem testes pendentes no escopo complementar definido.
 ### 9. Regra de delegação clínica
 
 Por decisão de escopo acadêmico, a distribuição das
-atividades permanece sob responsabilidade do
+atividades é permitida ao ADM/TI e ao
 enfermeiro-chefe.
 
 O sistema não valida automaticamente a competência

@@ -300,12 +300,12 @@ function criarCard(tarefa: TarefaEnfermagem, agora: Date): HTMLElement {
   fechar.type = "button";
   fechar.setAttribute("aria-label", `Ocultar leito ${tarefa.leito}`);
   fechar.addEventListener("click", () => {
-    if (sessaoAtiva?.perfil !== "enfermeiro_chefe" || !tarefa.concluida) return;
+    if ((sessaoAtiva?.perfil !== "admin" && sessaoAtiva?.perfil !== "enfermeiro_chefe") || !tarefa.concluida) return;
     ocultos.add(tarefa.id);
     renderizar();
   });
   topo.append(tags);
-  if (sessaoAtiva?.perfil === "enfermeiro_chefe" && tarefa.concluida) {
+  if ((sessaoAtiva?.perfil === "admin" || sessaoAtiva?.perfil === "enfermeiro_chefe") && tarefa.concluida) {
     topo.append(fechar);
   }
 
@@ -343,7 +343,7 @@ function criarCard(tarefa: TarefaEnfermagem, agora: Date): HTMLElement {
     acoes.append(checar);
   }
 
-  if (!tarefa.concluida && !tarefa.encerrada && sessaoAtiva?.perfil === "enfermeiro_chefe") {
+  if (!tarefa.concluida && !tarefa.encerrada && (sessaoAtiva?.perfil === "admin" || sessaoAtiva?.perfil === "enfermeiro_chefe")) {
     const delegar = criar("button", "btn-detalhes", "Delegar");
     delegar.type = "button";
     delegar.addEventListener("click", async () => {
@@ -545,7 +545,7 @@ function configurarFormulario(): void {
   seletor.required = true;
   antigo.replaceWith(seletor);
   const abrir = async (): Promise<void> => {
-    if (sessaoAtiva?.perfil !== "enfermeiro_chefe") return;
+    if ((sessaoAtiva?.perfil !== "admin" && sessaoAtiva?.perfil !== "enfermeiro_chefe")) return;
     const sessao = sessaoAtiva;
     erro.textContent = "";
     try {
@@ -587,7 +587,7 @@ function configurarFormulario(): void {
 
   formulario.addEventListener("submit", async (evento) => {
     evento.preventDefault();
-    if (sessaoAtiva?.perfil !== "enfermeiro_chefe" || modoDemonstracao) return;
+    if ((sessaoAtiva?.perfil !== "admin" && sessaoAtiva?.perfil !== "enfermeiro_chefe") || modoDemonstracao) return;
     const sessao = sessaoAtiva;
     const dados = new FormData(formulario);
     const leito = String(dados.get("leito") ?? "").trim();
@@ -687,11 +687,11 @@ function podeCadastrar(): boolean {
 }
 
 function podeRegistrarDesfecho(): boolean {
-  return sessaoAtiva?.perfil === "enfermeiro_chefe";
+  return (sessaoAtiva?.perfil === "admin" || sessaoAtiva?.perfil === "enfermeiro_chefe");
 }
 
 function podeConcluir(): boolean {
-  return sessaoAtiva?.perfil === "enfermeiro" || sessaoAtiva?.perfil === "tecnico";
+  return sessaoAtiva?.perfil === "admin" || sessaoAtiva?.perfil === "enfermeiro" || sessaoAtiva?.perfil === "tecnico";
 }
 
 function telaPermitida(tela: Tela): boolean {
@@ -704,7 +704,7 @@ function telaPermitida(tela: Tela): boolean {
 function mostrarTela(): void {
   const solicitada = telaDaUrl();
   const atual = telaPermitida(solicitada) ? solicitada : sessaoAtiva?.perfil === "admin" ? "cadastrar-profissional" : "painel";
-  porId("btn-novo").hidden = sessaoAtiva?.perfil !== "enfermeiro_chefe";
+  porId("btn-novo").hidden = (sessaoAtiva?.perfil !== "admin" && sessaoAtiva?.perfil !== "enfermeiro_chefe");
   porId("btn-alertas").hidden = !sessaoAtiva;
   const administrador = sessaoAtiva?.perfil === "admin";
   porId("btn-perfil-config").hidden = !administrador;
